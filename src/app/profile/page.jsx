@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
@@ -145,7 +145,6 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 space-y-5">
-      {/* Profile header */}
       <div className="flex items-start gap-4">
         <div className="w-14 h-14 bg-gradient-to-br from-brand-400 to-brand-600 rounded-2xl flex items-center justify-center shadow-btn-green">
           <span className="text-white text-xl font-bold">
@@ -172,7 +171,6 @@ export default function ProfilePage() {
         </button>
       </div>
 
-      {/* Edit profile form */}
       {isEditing && (
         <div className="card p-4 space-y-3.5 animate-fade-in">
           <div>
@@ -224,96 +222,6 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* Saved places */}
-      <div className="card p-4">
-        <div className="flex items-center justify-between gap-4 mb-3.5">
-          <div>
-            <h2 className="text-sm font-bold text-ink-900">Saved places</h2>
-            <p className="text-xs text-ink-500 mt-0.5">Your delivery addresses for one-tap checkout.</p>
-          </div>
-          <Link href="/checkout" className="text-xs font-semibold text-brand-600 hover:text-brand-700 transition-colors">
-            Add new
-          </Link>
-        </div>
-
-        {savedAddresses.length > 0 ? (
-          <div className="space-y-2">
-            {savedAddresses.map((address) => {
-              const zone = getZoneById(address.zoneId);
-
-              return (
-                <div key={address.id} className="rounded-xl border border-ink-200/60 p-3.5 bg-surface-50">
-                  <div className="flex items-start justify-between gap-3">
-                    <button onClick={() => applySavedAddress(address.id)} className="text-left flex-1">
-                      <p className="text-sm font-semibold text-ink-900">{address.label}</p>
-                      <p className="text-xs text-ink-500 mt-0.5">{address.address}</p>
-                      <p className="text-2xs text-brand-600 mt-1.5 font-medium">{zone.name} · {zone.eta}</p>
-                    </button>
-                    <button
-                      onClick={() => removeSavedAddress(address.id)}
-                      className="text-2xs font-semibold text-accent-red hover:text-red-600 transition-colors"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="rounded-xl bg-surface-50 p-4 text-sm text-ink-500 border border-ink-200/40">
-            Save an address during checkout and it will appear here.
-          </div>
-        )}
-      </div>
-
-      {/* Saved meals */}
-      <div className="card p-4">
-        <div className="flex items-center justify-between gap-4 mb-3.5">
-          <div>
-            <h2 className="text-sm font-bold text-ink-900">Saved meals</h2>
-            <p className="text-xs text-ink-500 mt-0.5">Your go-to combos, ready to reorder.</p>
-          </div>
-          <Link href="/cart" className="text-xs font-semibold text-brand-600 hover:text-brand-700 transition-colors">
-            Save from cart
-          </Link>
-        </div>
-
-        {savedMeals.length > 0 ? (
-          <div className="space-y-2">
-            {savedMeals.map((meal) => (
-              <div key={meal.id} className="rounded-xl border border-ink-200/60 p-3.5 bg-surface-50">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-ink-900">{meal.name}</p>
-                    <p className="text-xs text-ink-500 mt-0.5 line-clamp-2">
-                      {meal.items.map((item) => `${item.quantity}x ${item.name}`).join(', ')}
-                    </p>
-                    <p className="text-base font-bold text-ink-900 mt-2 tabular-nums">{formatPrice(meal.total)}</p>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <button onClick={() => applySavedMeal(meal)} className="btn-green !px-4 !py-2 !text-xs !rounded-xl">
-                      Add
-                    </button>
-                    <button
-                      onClick={() => removeSavedMeal(meal.id)}
-                      className="text-2xs font-semibold text-accent-red hover:text-red-600 transition-colors"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-xl bg-surface-50 p-4 text-sm text-ink-500 border border-ink-200/40">
-            Save a meal from the cart to create reorder shortcuts.
-          </div>
-        )}
-      </div>
-
-      {/* Active orders */}
       {activeOrders.length > 0 && (
         <div>
           <h2 className="text-sm font-bold text-ink-900 mb-3 flex items-center gap-2">
@@ -350,7 +258,6 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* Order history */}
       <div>
         <h2 className="text-sm font-bold text-ink-900 mb-3">Order History</h2>
         {ordersLoading ? (
@@ -398,10 +305,96 @@ export default function ProfilePage() {
         ) : null}
       </div>
 
-      {/* Logout */}
+      <div className="card p-4">
+        <div className="flex items-center justify-between gap-4 mb-3.5">
+          <div>
+            <h2 className="text-sm font-bold text-ink-900">Saved places</h2>
+            <p className="text-xs text-ink-500 mt-0.5">Your delivery addresses for one-tap checkout.</p>
+          </div>
+          <Link href="/checkout" className="text-xs font-semibold text-brand-600 hover:text-brand-700 transition-colors">
+            Add new
+          </Link>
+        </div>
+
+        {savedAddresses.length > 0 ? (
+          <div className="space-y-2">
+            {savedAddresses.map((address) => {
+              const zone = getZoneById(address.zoneId);
+
+              return (
+                <div key={address.id} className="rounded-xl border border-ink-200/60 p-3.5 bg-surface-50">
+                  <div className="flex items-start justify-between gap-3">
+                    <button onClick={() => applySavedAddress(address.id)} className="text-left flex-1">
+                      <p className="text-sm font-semibold text-ink-900">{address.label}</p>
+                      <p className="text-xs text-ink-500 mt-0.5">{address.address}</p>
+                      <p className="text-2xs text-brand-600 mt-1.5 font-medium">{zone.name} · {zone.eta}</p>
+                    </button>
+                    <button
+                      onClick={() => removeSavedAddress(address.id)}
+                      className="text-2xs font-semibold text-brand-600 hover:text-brand-700 transition-colors"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-xl bg-surface-50 p-4 text-sm text-ink-500 border border-ink-200/40">
+            Save an address during checkout and it will appear here.
+          </div>
+        )}
+      </div>
+
+      <div className="card p-4">
+        <div className="flex items-center justify-between gap-4 mb-3.5">
+          <div>
+            <h2 className="text-sm font-bold text-ink-900">Saved meals</h2>
+            <p className="text-xs text-ink-500 mt-0.5">Your go-to combos, ready to reorder.</p>
+          </div>
+          <Link href="/cart" className="text-xs font-semibold text-brand-600 hover:text-brand-700 transition-colors">
+            Save from cart
+          </Link>
+        </div>
+
+        {savedMeals.length > 0 ? (
+          <div className="space-y-2">
+            {savedMeals.map((meal) => (
+              <div key={meal.id} className="rounded-xl border border-ink-200/60 p-3.5 bg-surface-50">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-ink-900">{meal.name}</p>
+                    <p className="text-xs text-ink-500 mt-0.5 line-clamp-2">
+                      {meal.items.map((item) => `${item.quantity}x ${item.name}`).join(', ')}
+                    </p>
+                    <p className="text-base font-bold text-ink-900 mt-2 tabular-nums">{formatPrice(meal.total)}</p>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <button onClick={() => applySavedMeal(meal)} className="btn-green !px-4 !py-2 !text-xs !rounded-xl">
+                      Add
+                    </button>
+                    <button
+                      onClick={() => removeSavedMeal(meal.id)}
+                      className="text-2xs font-semibold text-brand-600 hover:text-brand-700 transition-colors"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl bg-surface-50 p-4 text-sm text-ink-500 border border-ink-200/40">
+            Save a meal from the cart to create reorder shortcuts.
+          </div>
+        )}
+      </div>
+
       <button
         onClick={handleLogout}
-        className="w-full px-4 py-3.5 text-base font-semibold text-accent-red bg-accent-red-light rounded-2xl hover:bg-red-100 transition-colors"
+        className="w-full rounded-2xl border border-ink-200 bg-white px-4 py-3.5 text-base font-semibold text-ink-700 transition-colors hover:bg-surface-50"
       >
         Log out
       </button>

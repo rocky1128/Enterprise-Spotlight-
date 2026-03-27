@@ -5,21 +5,21 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --brand: #34C759;
-  --brand-hover: #2AA84A;
-  --brand-light: #EEFBF3;
-  --brand-muted: rgba(52, 199, 89, 0.12);
-  --ink: #1A1A2E;
-  --ink-secondary: #2F313F;
-  --ink-muted: #8E8E93;
-  --surface: #F5F4F2;
+  --brand: #B42318;
+  --brand-hover: #912018;
+  --brand-light: #FEF3F2;
+  --brand-muted: rgba(180, 35, 24, 0.10);
+  --ink: #111827;
+  --ink-secondary: #374151;
+  --ink-muted: #6B7280;
+  --surface: #F8FAFC;
   --surface-raised: #FFFFFF;
   --surface-overlay: rgba(0, 0, 0, 0.5);
-  --border: #E8E6E2;
-  --border-light: #F0EEEA;
-  --orange: #F59E0B;
-  --red: #EF4444;
-  --header-bg: #FFFCF8;
+  --border: #E5E7EB;
+  --border-light: #F1F5F9;
+  --orange: #B45309;
+  --red: #B42318;
+  --header-bg: #FFFFFF;
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 18px;
@@ -44,8 +44,8 @@
     letter-spacing: -0.011em;
   }
   ::selection {
-    background-color: rgba(52, 199, 89, 0.18);
-    color: #1A1A2E;
+    background-color: rgba(180, 35, 24, 0.14);
+    color: #111827;
   }
   input, textarea, select {
     font-family: inherit;
@@ -102,7 +102,7 @@
            focus:shadow-input-focus transition-all duration-150;
   }
   .input-field-error {
-    @apply input-field border-accent-red/40 bg-accent-red-light focus:border-accent-red/60;
+    @apply input-field border-brand-300 bg-brand-50 focus:border-brand-500/60;
   }
 
   /* ─── Pills ─── */
@@ -125,10 +125,10 @@
     @apply badge bg-brand-50 text-brand-700;
   }
   .badge-warning {
-    @apply badge bg-accent-orange-light text-amber-700;
+    @apply badge bg-amber-50 text-amber-700;
   }
   .badge-error {
-    @apply badge bg-accent-red-light text-red-600;
+    @apply badge bg-brand-50 text-brand-700;
   }
   .badge-neutral {
     @apply badge bg-surface-100 text-ink-600;
@@ -152,13 +152,13 @@
 
   /* ─── Alerts ─── */
   .alert-error {
-    @apply px-4 py-3 bg-accent-red-light border border-red-100 rounded-xl text-base text-red-600 font-medium;
+    @apply px-4 py-3 bg-red-50 border border-red-100 rounded-xl text-base text-red-700 font-medium;
   }
   .alert-warning {
-    @apply px-4 py-3 bg-accent-orange-light border border-amber-200 rounded-xl text-base text-amber-700 font-medium;
+    @apply px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-base text-amber-700 font-medium;
   }
   .alert-success {
-    @apply px-4 py-3 bg-brand-50 border border-brand-200 rounded-xl text-base text-brand-700 font-medium;
+    @apply px-4 py-3 bg-brand-50 border border-brand-100 rounded-xl text-base text-brand-700 font-medium;
   }
 }
 

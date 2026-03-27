@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getOrderById, getMyOrders } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
@@ -22,6 +22,12 @@ export default function TrackPage() {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!isAuthenticated || !accessToken) return;
+
+    handleAutoLoad();
+  }, [isAuthenticated, accessToken]);
 
   const handleAutoLoad = async () => {
     if (!accessToken) return;
@@ -91,10 +97,10 @@ export default function TrackPage() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <h2 className="text-sm font-bold text-ink-900">My recent orders</h2>
-              <p className="text-xs text-ink-500 mt-0.5">Load your order history</p>
+              <p className="text-xs text-ink-500 mt-0.5">Your latest orders refresh here automatically</p>
             </div>
             <button onClick={handleAutoLoad} disabled={loading} className="btn-green !px-4 !py-2.5 !text-xs !rounded-xl">
-              {loading && searched ? 'Loading...' : 'Load orders'}
+              {loading ? 'Refreshing...' : 'Refresh'}
             </button>
           </div>
         </div>

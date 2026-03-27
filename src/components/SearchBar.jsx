@@ -1,6 +1,11 @@
 'use client';
 
-export default function SearchBar({ value, onChange }) {
+export default function SearchBar({
+  value,
+  onChange,
+  placeholder = 'Search menu...',
+  autoFocus = false,
+}) {
   return (
     <div className="relative px-4 md:px-0">
       <svg
@@ -14,9 +19,11 @@ export default function SearchBar({ value, onChange }) {
       </svg>
       <input
         type="text"
-        placeholder="Search menu..."
+        placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        autoFocus={autoFocus}
+        enterKeyHint="search"
         className="input-field !pl-10 !bg-white !border !border-ink-200/60 !shadow-card !rounded-xl"
       />
       {value && (

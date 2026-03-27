@@ -96,20 +96,41 @@ function OrderContent() {
   useEffect(() => {
     if (!orderId) return undefined;
 
-    const fetchOrder = async () => {
+    const fetchOrder = async (showInitialLoader = false) => {
+      if (showInitialLoader) {
+        setLoading(true);
+      }
+
       try {
         const data = await getOrderById(orderId, { accessToken, phone: guestPhone });
         setOrder(data);
       } catch {
-        setOrder(null);
+        if (showInitialLoader) {
+          setOrder(null);
+        }
       } finally {
-        setLoading(false);
+        if (showInitialLoader) {
+          setLoading(false);
+        }
       }
     };
 
-    fetchOrder();
-    const interval = setInterval(fetchOrder, 10000);
-    return () => clearInterval(interval);
+    const handleVisibilityRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        fetchOrder();
+      }
+    };
+
+    fetchOrder(true);
+    const interval = setInterval(fetchOrder, 5000);
+    window.addEventListener('focus', fetchOrder);
+    document.addEventListener('visibilitychange', handleVisibilityRefresh);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', fetchOrder);
+      document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+    };
   }, [orderId, accessToken, guestPhone]);
 
   const handleRetryPayment = async () => {
@@ -131,7 +152,9 @@ function OrderContent() {
         },
         onSuccess: async (transaction) => {
           try {
-            const response = await fetch(`/api/paystack/verify?reference=${transaction.reference}`);
+            const response = await fetch(`/api/paystack/verify?reference=${transaction.reference}`, {
+              cache: 'no-store',
+            });
             const data = await response.json();
             if (data.success) {
               const updatedOrder = await confirmOrderPayment(order.id, transaction.reference, data.amount, accessToken);

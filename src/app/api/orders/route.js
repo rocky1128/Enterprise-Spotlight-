@@ -1,9 +1,16 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+import { normalizeOrder } from '../../../lib/order-status';
+
+export const dynamic = 'force-dynamic';
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+};
 
 function buildOrderPayload(body) {
   const now = new Date().toISOString();
-  const orderId = Date.now().toString();
+  const orderId = body.id || Date.now().toString();
   const orderItems = body.items.map((item) => ({
     name: item.name,
     price: item.price,
@@ -18,6 +25,7 @@ function buildOrderPayload(body) {
   if (body.zoneName) noteSegments.push(`Zone: ${body.zoneName}`);
   if (body.addressLabel) noteSegments.push(`Address: ${body.addressLabel}`);
   if (body.paymentReference) noteSegments.push(`Ref: ${body.paymentReference}`);
+  if (body.paymentMethod) noteSegments.push(`Payment: ${body.paymentMethod}`);
 
   return {
     id: orderId,
@@ -36,7 +44,7 @@ function buildOrderPayload(body) {
     notes: noteSegments.join(' | '),
     payment_amount: null,
     balance_given: null,
-    payment_method: 'momo',
+    payment_method: body.paymentMethod || 'mobile_money',
     split_payments: null,
     paid_at: null,
     ready_at: null,
@@ -79,7 +87,10 @@ export async function GET(request) {
     return NextResponse.json({ message: 'Failed to load orders' }, { status: 500 });
   }
 
-  return NextResponse.json({ orders: data || [] });
+  return NextResponse.json(
+    { orders: (data || []).map(normalizeOrder) },
+    { headers: NO_STORE_HEADERS },
+  );
 }
 
 export async function POST(request) {

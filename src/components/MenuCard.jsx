@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -33,12 +34,13 @@ export default function MenuCard({ item }) {
       {/* Image */}
       <div className="relative aspect-[16/10] bg-surface-100 overflow-hidden">
         {showImage ? (
-          <img
+          <Image
             src={item.image}
             alt={item.name}
-            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            className="object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
             onError={() => setImageError(true)}
-            loading="lazy"
             draggable={false}
           />
         ) : (
