@@ -5,6 +5,20 @@ function normalizePhone(value = '') {
   return value.replace(/\s/g, '');
 }
 
+function buildUpdatedNotes(existingNotes = '', paymentReference = '') {
+  const cleanedSegments = existingNotes
+    .split('|')
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+    .filter((segment) => !segment.startsWith('Payment ref:'));
+
+  if (paymentReference) {
+    cleanedSegments.push(`Payment ref: ${paymentReference}`);
+  }
+
+  return cleanedSegments.join(' | ') || '[Online Order]';
+}
+
 export async function POST(request, { params }) {
   const { accessToken, user } = await getAuthenticatedUser(request);
 
@@ -41,9 +55,9 @@ export async function POST(request, { params }) {
       status: 'paid',
       paid_at: new Date().toISOString(),
       last_modified: new Date().toISOString(),
-      payment_method: 'momo',
+      payment_method: body.paymentMethod || existingOrder.payment_method || 'mobile_money',
       payment_amount: body.paymentAmount == null ? null : Number(body.paymentAmount),
-      notes: `[Online Order] Payment ref: ${body.paymentReference}`,
+      notes: buildUpdatedNotes(existingOrder.notes, body.paymentReference),
     })
     .eq('id', params.id)
     .select()

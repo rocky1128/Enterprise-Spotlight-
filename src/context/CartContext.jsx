@@ -42,6 +42,9 @@ export function CartProvider({ children }) {
   const [savedMeals, setSavedMeals] = useState([]);
   const [detectedLocation, setDetectedLocationState] = useState(defaultDetectedLocation);
   const [restaurantLocation, setRestaurantLocation] = useState(null);
+  const [routeDeliveryQuote, setRouteDeliveryQuote] = useState(null);
+  const [deliveryRoute, setDeliveryRoute] = useState(null);
+  const [isResolvingDeliveryQuote, setIsResolvingDeliveryQuote] = useState(false);
   const [schedule, setSchedule] = useState(defaultSchedule);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -109,6 +112,64 @@ export function CartProvider({ children }) {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    setRouteDeliveryQuote(null);
+    setDeliveryRoute(null);
+
+    if (orderType !== 'delivery' || !customerInfo.latitude || !customerInfo.longitude) {
+      setIsResolvingDeliveryQuote(false);
+      return undefined;
+    }
+
+    let isMounted = true;
+    setIsResolvingDeliveryQuote(true);
+
+    fetch('/api/delivery-quote', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        orderType,
+        address: customerInfo.address,
+        customerLocation: {
+          latitude: customerInfo.latitude,
+          longitude: customerInfo.longitude,
+        },
+      }),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error('Could not resolve delivery route');
+        }
+
+        const data = await response.json();
+
+        if (isMounted) {
+          if (data?.quote?.source === 'route') {
+            setRouteDeliveryQuote(data.quote);
+          }
+
+          setDeliveryRoute(data?.route || null);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setRouteDeliveryQuote(null);
+          setDeliveryRoute(null);
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsResolvingDeliveryQuote(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [orderType, customerInfo.address, customerInfo.latitude, customerInfo.longitude]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -297,6 +358,7 @@ export function CartProvider({ children }) {
       fullAddress: location.fullAddress || location.label,
       latitude: location.latitude || '',
       longitude: location.longitude || '',
+      accuracy: location.accuracy ?? null,
     });
   }, []);
 
@@ -322,17 +384,20 @@ export function CartProvider({ children }) {
   const customerLocation = customerInfo.latitude && customerInfo.longitude
     ? { latitude: customerInfo.latitude, longitude: customerInfo.longitude }
     : null;
-  const deliveryQuote = getDeliveryQuote({
+  const baseDeliveryQuote = getDeliveryQuote({
     orderType,
     address: customerInfo.address,
     customerLocation,
     restaurantLocation,
   });
+  const deliveryQuote = routeDeliveryQuote || baseDeliveryQuote;
   const deliveryZone = {
     name: deliveryQuote.label,
     eta: deliveryQuote.eta,
     source: deliveryQuote.source,
     distanceKm: deliveryQuote.distanceKm,
+    confidence: deliveryQuote.confidence,
+    method: deliveryQuote.method,
   };
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -364,6 +429,8 @@ export function CartProvider({ children }) {
       selectedAddress,
       restaurantLocation,
       deliveryQuote,
+      deliveryRoute,
+      isResolvingDeliveryQuote,
       detectedLocation,
       setDetectedLocation,
       useDetectedLocationAsAddress,

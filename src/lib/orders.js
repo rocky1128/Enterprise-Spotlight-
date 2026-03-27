@@ -33,13 +33,14 @@ export async function createOrder(payload, accessToken) {
   return data.order;
 }
 
-export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, accessToken) {
+export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, accessToken, paymentMethod = null) {
   const response = await fetch(`/api/orders/${orderId}/confirm-payment`, {
     method: 'POST',
     headers: buildHeaders(accessToken, true),
     body: JSON.stringify({
       paymentReference,
       paymentAmount,
+      paymentMethod,
     }),
   });
 
@@ -50,6 +51,7 @@ export async function confirmOrderPayment(orderId, paymentReference, paymentAmou
 export async function getMyOrders(accessToken) {
   const response = await fetch('/api/orders', {
     headers: buildHeaders(accessToken),
+    cache: 'no-store',
   });
 
   const data = await readJson(response, 'Failed to load orders');
@@ -66,6 +68,7 @@ export async function getOrderById(orderId, options = {}) {
   const query = searchParams.toString();
   const response = await fetch(`/api/orders/${orderId}${query ? `?${query}` : ''}`, {
     headers: buildHeaders(options.accessToken),
+    cache: 'no-store',
   });
 
   if (response.status === 404) {

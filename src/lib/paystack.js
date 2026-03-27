@@ -1,20 +1,44 @@
 // Paystack V2 integration using @paystack/inline-js
 
-/**
- * Initiate Paystack payment using the V2 API (newTransaction)
- */
-export async function initiatePayment({ email, amount, reference, phone, metadata, onSuccess, onCancel, onError }) {
-  // Dynamic import to avoid SSR issues
-  const PaystackPop = (await import('@paystack/inline-js')).default;
+let paystackConstructorPromise = null;
+
+function loadPaystackConstructor() {
+  if (!paystackConstructorPromise) {
+    paystackConstructorPromise = import('@paystack/inline-js').then((module) => module.default);
+  }
+
+  return paystackConstructorPromise;
+}
+
+export async function preloadPaymentClient() {
+  try {
+    await loadPaystackConstructor();
+  } catch {
+    // Keep this silent so checkout can still render if preload fails.
+  }
+}
+
+export async function initiatePayment({
+  email,
+  amount,
+  reference,
+  phone,
+  metadata,
+  channels,
+  onSuccess,
+  onCancel,
+  onError,
+}) {
+  const PaystackPop = await loadPaystackConstructor();
   const popup = new PaystackPop();
 
   popup.newTransaction({
     key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
     email: email || 'customer@komiskenkey.com',
-    amount: Math.round(amount * 100), // Convert GHS to pesewas
+    amount: Math.round(amount * 100),
     currency: 'GHS',
     ref: reference,
-    channels: ['mobile_money', 'card', 'bank'],
+    channels: Array.isArray(channels) && channels.length > 0 ? channels : ['mobile_money', 'card'],
     metadata: {
       custom_fields: [
         { display_name: 'Customer Name', variable_name: 'customer_name', value: metadata?.customerName || '' },
@@ -36,9 +60,6 @@ export async function initiatePayment({ email, amount, reference, phone, metadat
   });
 }
 
-/**
- * Generate a unique payment reference
- */
 export function generateReference() {
   const timestamp = Date.now().toString(36);
   const random = Math.random().toString(36).substring(2, 8);

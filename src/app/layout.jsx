@@ -8,23 +8,31 @@ import Footer from '../components/Footer';
 
 export const metadata = {
   title: "Komis Kenkey | Order Online",
-  description: "Order delicious kenkey and grilled proteins from Komis Kenkey. Fast delivery, easy payment.",
-  keywords: 'kenkey, grilled chicken, fish, Ghana food delivery, Accra restaurant',
+  description: "Order delicious kenkey and grilled proteins from Komis Kenkey. Fast delivery in Accra, easy mobile money payment.",
+  keywords: 'kenkey, grilled chicken, fish, Ghana food delivery, Accra restaurant, mobile money, MoMo',
+  openGraph: {
+    title: 'Komis Kenkey | Order Online',
+    description: 'Fresh kenkey, grilled proteins, delivered fast in Accra.',
+    type: 'website',
+  },
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-        <meta name="theme-color" content="#34C759" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#FFFFFF" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
-      <body className="min-h-screen">
+      <body className="min-h-screen flex flex-col">
         <AuthProvider>
           <CartProvider>
             <ToastProvider>
               <Header />
-              <main className="pb-20 md:pb-0">
+              <main className="flex-1 pb-20 md:pb-0">
                 {children}
               </main>
               <Footer />
