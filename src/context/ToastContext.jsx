@@ -22,19 +22,25 @@ const ICONS = {
   ),
 };
 
-const COLORS = {
-  success: 'bg-[#1A1A2E] text-white',
-  error: 'bg-[#FF3B30] text-white',
-  info: 'bg-[#1A1A2E] text-white',
+const STYLES = {
+  success: 'bg-ink-900 text-white ring-1 ring-white/10',
+  error: 'bg-red-600 text-white ring-1 ring-white/10',
+  info: 'bg-ink-900 text-white ring-1 ring-white/10',
+};
+
+const ICON_STYLES = {
+  success: 'text-brand-400',
+  error: 'text-red-200',
+  info: 'text-ink-400',
 };
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const idRef = useRef(0);
 
-  const showToast = useCallback((message, type = 'info', duration = 2500) => {
+  const showToast = useCallback((message, type = 'info', duration = 2800) => {
     const id = ++idRef.current;
-    setToasts(prev => [...prev.slice(-2), { id, message, type }]); // max 3 visible
+    setToasts(prev => [...prev.slice(-2), { id, message, type }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
     }, duration);
@@ -48,16 +54,15 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {/* Toast container */}
-      <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4">
+      <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4">
         {toasts.map((toast) => (
           <div
             key={toast.id}
             onClick={() => dismiss(toast.id)}
-            className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-sm font-medium animate-toast-in cursor-pointer ${COLORS[toast.type]}`}
-            style={{ animationDuration: '250ms' }}
+            className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-float text-sm font-medium animate-toast-in cursor-pointer backdrop-blur-sm ${STYLES[toast.type]}`}
           >
-            <span className="flex-shrink-0 opacity-80">{ICONS[toast.type]}</span>
-            <span>{toast.message}</span>
+            <span className={`flex-shrink-0 ${ICON_STYLES[toast.type]}`}>{ICONS[toast.type]}</span>
+            <span className="leading-snug">{toast.message}</span>
           </div>
         ))}
       </div>

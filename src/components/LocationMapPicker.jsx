@@ -1,50 +1,87 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { getAtlasProxyBaseUrl, getAtlasTileset } from '../lib/atlas';
 import { reverseGeocodeLocation } from '../lib/geocoding';
 
-const LEAFLET_JS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-const LEAFLET_CSS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+const MAPLIBRE_JS_URL = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+const MAPLIBRE_CSS_URL = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+const PROTOMAPS_JS_URL = 'https://unpkg.com/@protomaps/basemaps/dist/basemaps.js';
 const DEFAULT_CENTER = { latitude: 5.6037, longitude: -0.1870 };
+const EMPTY_ROUTE_GEOJSON = {
+  type: 'Feature',
+  properties: {},
+  geometry: {
+    type: 'LineString',
+    coordinates: [],
+  },
+};
 
-let leafletAssetsPromise = null;
+let atlasMapAssetsPromise = null;
 
-function loadLeafletAssets() {
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const existingScript = document.querySelector(`script[src="${src}"]`);
+
+    if (existingScript) {
+      if (existingScript.dataset.loaded === 'true') {
+        resolve();
+        return;
+      }
+
+      existingScript.addEventListener('load', resolve, { once: true });
+      existingScript.addEventListener('error', () => reject(new Error('Could not load map tools.')), { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => {
+      script.dataset.loaded = 'true';
+      resolve();
+    };
+    script.onerror = () => reject(new Error('Could not load map tools.'));
+    document.body.appendChild(script);
+  });
+}
+
+function loadAtlasMapAssets() {
   if (typeof window === 'undefined') {
     return Promise.resolve(null);
   }
 
-  if (window.L) {
-    return Promise.resolve(window.L);
-  }
-
-  if (!leafletAssetsPromise) {
-    leafletAssetsPromise = new Promise((resolve, reject) => {
-      const existingCss = document.querySelector(`link[href="${LEAFLET_CSS_URL}"]`);
-      if (!existingCss) {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = LEAFLET_CSS_URL;
-        document.head.appendChild(link);
-      }
-
-      const existingScript = document.querySelector(`script[src="${LEAFLET_JS_URL}"]`);
-      if (existingScript) {
-        existingScript.addEventListener('load', () => resolve(window.L), { once: true });
-        existingScript.addEventListener('error', () => reject(new Error('Could not load map tools.')), { once: true });
-        return;
-      }
-
-      const script = document.createElement('script');
-      script.src = LEAFLET_JS_URL;
-      script.async = true;
-      script.onload = () => resolve(window.L);
-      script.onerror = () => reject(new Error('Could not load map tools.'));
-      document.body.appendChild(script);
+  if (window.maplibregl && window.protomapsBasemaps) {
+    return Promise.resolve({
+      maplibregl: window.maplibregl,
+      basemaps: window.protomapsBasemaps,
     });
   }
 
-  return leafletAssetsPromise;
+  if (!atlasMapAssetsPromise) {
+    atlasMapAssetsPromise = new Promise((resolve, reject) => {
+      const existingCss = document.querySelector(`link[href="${MAPLIBRE_CSS_URL}"]`);
+
+      if (!existingCss) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = MAPLIBRE_CSS_URL;
+        document.head.appendChild(link);
+      }
+
+      Promise.all([
+        loadScript(MAPLIBRE_JS_URL),
+        loadScript(PROTOMAPS_JS_URL),
+      ])
+        .then(() => resolve({
+          maplibregl: window.maplibregl,
+          basemaps: window.protomapsBasemaps,
+        }))
+        .catch(reject);
+    });
+  }
+
+  return atlasMapAssetsPromise;
 }
 
 function toLatLng(location) {
@@ -58,6 +95,80 @@ function toLatLng(location) {
   return { latitude, longitude };
 }
 
+function createMarkerElement(color, borderColor) {
+  const marker = document.createElement('div');
+  marker.style.width = '18px';
+  marker.style.height = '18px';
+  marker.style.borderRadius = '999px';
+  marker.style.background = color;
+  marker.style.border = `3px solid ${borderColor}`;
+  marker.style.boxShadow = '0 6px 18px rgba(11, 16, 32, 0.18)';
+  return marker;
+}
+
+function buildAtlasStyle(basemaps) {
+  const atlasBaseUrl = getAtlasProxyBaseUrl();
+  const tileset = getAtlasTileset();
+
+  return {
+    version: 8,
+    glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
+    sprite: 'https://protomaps.github.io/basemaps-assets/sprites/v4/light',
+    sources: {
+      atlas: {
+        type: 'vector',
+        url: `${atlasBaseUrl}/tiles/${tileset}/tilejson.json`,
+      },
+    },
+    layers: basemaps.layersWithConfig({
+      theme: 'light',
+      dataSource: 'atlas',
+    }),
+  };
+}
+
+async function fetchAtlasRoutePreview(origin, destination) {
+  const response = await fetch(`${getAtlasProxyBaseUrl()}/route`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      origin: {
+        lat: origin.latitude,
+        lon: origin.longitude,
+      },
+      destination: {
+        lat: destination.latitude,
+        lon: destination.longitude,
+      },
+      profile: 'car',
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Could not draw the delivery route.');
+  }
+
+  return response.json();
+}
+
+function updateRouteSource(map, geometry) {
+  const source = map.getSource('delivery-route');
+
+  if (!source) {
+    return;
+  }
+
+  source.setData(geometry
+    ? {
+      type: 'Feature',
+      properties: {},
+      geometry,
+    }
+    : EMPTY_ROUTE_GEOJSON);
+}
+
 export default function LocationMapPicker({ initialLocation, restaurantLocation, onClose, onConfirm }) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
@@ -65,6 +176,7 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
   const storeMarkerRef = useRef(null);
   const [selectedPoint, setSelectedPoint] = useState(() => toLatLng(initialLocation));
   const [selectedAddress, setSelectedAddress] = useState(initialLocation?.fullAddress || initialLocation?.label || '');
+  const [routeMeta, setRouteMeta] = useState(null);
   const [isResolving, setIsResolving] = useState(false);
   const [mapError, setMapError] = useState('');
   const centerPoint = toLatLng(initialLocation) || toLatLng(restaurantLocation) || DEFAULT_CENTER;
@@ -72,82 +184,122 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
   useEffect(() => {
     let isMounted = true;
 
-    loadLeafletAssets()
-      .then((L) => {
-        if (!isMounted || !mapContainerRef.current || !L || mapRef.current) {
+    loadAtlasMapAssets()
+      .then(({ maplibregl, basemaps }) => {
+        if (!isMounted || !mapContainerRef.current || !maplibregl || !basemaps || mapRef.current) {
           return;
         }
 
-        const map = L.map(mapContainerRef.current, {
-          zoomControl: true,
-          attributionControl: true,
-        }).setView([centerPoint.latitude, centerPoint.longitude], 14);
+        const map = new maplibregl.Map({
+          container: mapContainerRef.current,
+          style: buildAtlasStyle(basemaps),
+          center: [centerPoint.longitude, centerPoint.latitude],
+          zoom: 14,
+        });
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap contributors',
-        }).addTo(map);
+        map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
-        if (restaurantLocation) {
+        map.on('load', () => {
+          map.addSource('delivery-route', {
+            type: 'geojson',
+            data: EMPTY_ROUTE_GEOJSON,
+          });
+
+          map.addLayer({
+            id: 'delivery-route-line',
+            type: 'line',
+            source: 'delivery-route',
+            paint: {
+              'line-color': '#34C759',
+              'line-width': 5,
+              'line-opacity': 0.9,
+            },
+          });
+
           const storePoint = toLatLng(restaurantLocation);
 
           if (storePoint) {
-            storeMarkerRef.current = L.circleMarker([storePoint.latitude, storePoint.longitude], {
-              radius: 8,
-              color: '#1A1A2E',
-              weight: 2,
-              fillColor: '#34C759',
-              fillOpacity: 1,
-            }).addTo(map).bindPopup('Komis Kenkey');
+            storeMarkerRef.current = new maplibregl.Marker({
+              element: createMarkerElement('#34C759', '#1A1A2E'),
+            })
+              .setLngLat([storePoint.longitude, storePoint.latitude])
+              .setPopup(new maplibregl.Popup({ offset: 12 }).setText('Komis Kenkey'))
+              .addTo(map);
           }
-        }
 
-        if (selectedPoint) {
-          userMarkerRef.current = L.circleMarker([selectedPoint.latitude, selectedPoint.longitude], {
-            radius: 8,
-            color: '#ffffff',
-            weight: 3,
-            fillColor: '#FF3B30',
-            fillOpacity: 1,
-          }).addTo(map);
-        }
+          if (selectedPoint) {
+            userMarkerRef.current = new maplibregl.Marker({
+              element: createMarkerElement('#FF3B30', '#ffffff'),
+            })
+              .setLngLat([selectedPoint.longitude, selectedPoint.latitude])
+              .addTo(map);
+          }
+        });
 
         map.on('click', async (event) => {
           const nextPoint = {
-            latitude: event.latlng.lat,
-            longitude: event.latlng.lng,
+            latitude: event.lngLat.lat,
+            longitude: event.lngLat.lng,
           };
+          const storePoint = toLatLng(restaurantLocation);
 
           setSelectedPoint(nextPoint);
+          setSelectedAddress('Reading address from this pin...');
+          setRouteMeta(null);
           setMapError('');
           setIsResolving(true);
 
           if (userMarkerRef.current) {
-            userMarkerRef.current.setLatLng([nextPoint.latitude, nextPoint.longitude]);
+            userMarkerRef.current.setLngLat([nextPoint.longitude, nextPoint.latitude]);
           } else {
-            userMarkerRef.current = L.circleMarker([nextPoint.latitude, nextPoint.longitude], {
-              radius: 8,
-              color: '#ffffff',
-              weight: 3,
-              fillColor: '#FF3B30',
-              fillOpacity: 1,
-            }).addTo(map);
+            userMarkerRef.current = new maplibregl.Marker({
+              element: createMarkerElement('#FF3B30', '#ffffff'),
+            })
+              .setLngLat([nextPoint.longitude, nextPoint.latitude])
+              .addTo(map);
           }
 
-          try {
-            const location = await reverseGeocodeLocation(nextPoint.latitude, nextPoint.longitude);
-            if (isMounted) {
-              setSelectedAddress(location.fullAddress || location.label);
-            }
-          } catch (error) {
-            if (isMounted) {
-              setMapError(error.message || 'We could not read that point on the map.');
-            }
-          } finally {
-            if (isMounted) {
-              setIsResolving(false);
-            }
+          const [addressResult, routeResult] = await Promise.allSettled([
+            reverseGeocodeLocation(nextPoint.latitude, nextPoint.longitude),
+            storePoint ? fetchAtlasRoutePreview(storePoint, nextPoint) : Promise.resolve(null),
+          ]);
+
+          if (!isMounted) {
+            return;
           }
+
+          if (addressResult.status === 'fulfilled') {
+            setSelectedAddress(addressResult.value.fullAddress || addressResult.value.label);
+          } else {
+            setMapError(addressResult.reason?.message || 'We could not read that point on the map.');
+          }
+
+          if (routeResult.status === 'fulfilled' && routeResult.value?.geometry) {
+            updateRouteSource(map, routeResult.value.geometry);
+            setRouteMeta({
+              distanceKm: Number(routeResult.value.distance_m ?? 0) / 1000,
+              durationMinutes: Number(routeResult.value.duration_s ?? 0) / 60,
+            });
+
+            const bounds = new maplibregl.LngLatBounds(
+              [nextPoint.longitude, nextPoint.latitude],
+              [nextPoint.longitude, nextPoint.latitude],
+            );
+
+            if (storePoint) {
+              bounds.extend([storePoint.longitude, storePoint.latitude]);
+            }
+
+            map.fitBounds(bounds, {
+              padding: 60,
+              duration: 800,
+              maxZoom: 15,
+            });
+          } else {
+            updateRouteSource(map, null);
+          }
+
+          setIsResolving(false);
         });
 
         mapRef.current = map;
@@ -169,35 +321,43 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
   }, [centerPoint.latitude, centerPoint.longitude, restaurantLocation]);
 
   return (
-    <div className="fixed inset-0 z-[70] bg-[#0B1020]/70 backdrop-blur-sm flex items-end md:items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-white rounded-[28px] shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#EEF0F2] flex items-start justify-between gap-4">
+    <div className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center p-4">
+      <div className="w-full max-w-2xl bg-white rounded-3xl shadow-float overflow-hidden animate-scale-in">
+        <div className="px-5 py-4 border-b border-ink-100 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold text-[#34C759] uppercase tracking-[0.18em]">Choose on map</p>
-            <h3 className="text-lg font-bold text-[#1A1A2E] mt-1">Tap to drop your delivery pin</h3>
+            <p className="section-label">Atlas map</p>
+            <h3 className="text-lg font-bold text-ink-900 mt-1 tracking-tight">Tap to drop your delivery pin</h3>
+            <p className="text-xs text-ink-500 mt-1">We use the pin and route to calculate an accurate delivery fee.</p>
           </div>
-          <button onClick={onClose} className="w-9 h-9 rounded-full bg-[#F5F5F5] text-[#1A1A2E] text-sm font-semibold leading-none">
-            X
+          <button onClick={onClose} className="w-9 h-9 rounded-xl bg-surface-100 text-ink-900 flex items-center justify-center hover:bg-surface-200 transition-colors ring-1 ring-ink-200/40">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
 
-        <div ref={mapContainerRef} className="h-[320px] w-full bg-[#F5F5F5]" />
+        <div ref={mapContainerRef} className="h-[360px] w-full bg-surface-100" />
 
         <div className="px-5 py-4 space-y-3">
-          <div className="rounded-2xl bg-[#F7FAF8] border border-[#E7ECEA] p-4">
-            <p className="text-xs font-semibold text-[#8E8E93] uppercase tracking-wide">Selected address</p>
-            <p className="text-sm text-[#1A1A2E] mt-1">
+          <div className="rounded-xl bg-brand-50/50 border border-brand-200/40 p-4">
+            <p className="text-2xs font-semibold text-ink-500 uppercase tracking-wider">Selected address</p>
+            <p className="text-sm text-ink-900 mt-1">
               {selectedAddress || 'Tap anywhere on the map to choose a delivery point.'}
             </p>
+            {routeMeta && (
+              <p className="text-2xs text-brand-600 mt-2 font-medium">
+                Route preview: {routeMeta.distanceKm.toFixed(1)} km, about {Math.max(1, Math.round(routeMeta.durationMinutes))} min
+              </p>
+            )}
             {selectedPoint && (
-              <p className="text-[11px] text-[#8E8E93] mt-2">
+              <p className="text-2xs text-ink-400 mt-2 tabular-nums">
                 {selectedPoint.latitude.toFixed(5)}, {selectedPoint.longitude.toFixed(5)}
               </p>
             )}
           </div>
 
           {mapError && (
-            <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-[#FF3B30]">
+            <div className="alert-error">
               {mapError}
             </div>
           )}

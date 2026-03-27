@@ -44,22 +44,24 @@ export const DELIVERY_DISTANCE_BANDS = [
   { maxKm: Number.POSITIVE_INFINITY, fee: 15, eta: '45-60 min' },
 ];
 
+const DEFAULT_ZONE = DELIVERY_ZONES[DELIVERY_ZONES.length - 1];
+
 export function normalizeAddress(value = '') {
   return value.trim().toLowerCase();
 }
 
 export function getZoneById(zoneId) {
-  return DELIVERY_ZONES.find((zone) => zone.id === zoneId) || DELIVERY_ZONES[DELIVERY_ZONES.length - 1];
+  return DELIVERY_ZONES.find((zone) => zone.id === zoneId) || DEFAULT_ZONE;
 }
 
 export function detectDeliveryZone(address = '') {
   const normalized = normalizeAddress(address);
 
   if (!normalized) {
-    return DELIVERY_ZONES[0];
+    return DEFAULT_ZONE;
   }
 
-  return DELIVERY_ZONES.find((zone) => zone.keywords.some((keyword) => normalized.includes(keyword))) || DELIVERY_ZONES[DELIVERY_ZONES.length - 1];
+  return DELIVERY_ZONES.find((zone) => zone.keywords.some((keyword) => normalized.includes(keyword))) || DEFAULT_ZONE;
 }
 
 function toRadians(value) {
@@ -94,7 +96,73 @@ export function getDeliveryBand(distanceKm) {
   return DELIVERY_DISTANCE_BANDS.find((band) => distanceKm <= band.maxKm) || DELIVERY_DISTANCE_BANDS[DELIVERY_DISTANCE_BANDS.length - 1];
 }
 
+function createPickupQuote() {
+  return {
+    fee: 0,
+    eta: '',
+    label: 'Pickup',
+    distanceKm: 0,
+    durationMinutes: 0,
+    source: 'pickup',
+    method: 'pickup',
+    confidence: 'confirmed',
+  };
+}
+
+function createPendingDeliveryQuote() {
+  return {
+    fee: 0,
+    eta: '',
+    label: 'Add delivery address',
+    distanceKm: null,
+    durationMinutes: null,
+    source: 'pending',
+    method: 'pending',
+    confidence: 'pending',
+  };
+}
+
+function roundUpToNearestFive(value) {
+  return Math.ceil(value / 5) * 5;
+}
+
+function buildEtaWindow(durationMinutes, fallbackEta) {
+  if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+    return fallbackEta;
+  }
+
+  const adjustedMinutes = Math.max(20, Math.round(durationMinutes * 1.2));
+  const start = roundUpToNearestFive(Math.max(15, adjustedMinutes - 5));
+  const end = roundUpToNearestFive(Math.max(start + 5, adjustedMinutes + 5));
+
+  return `${start}-${end} min`;
+}
+
+export function buildDeliveryQuoteFromDistance(distanceKm, options = {}) {
+  const band = getDeliveryBand(distanceKm);
+  const durationMinutes = Number(options.durationMinutes);
+  const method = options.method || 'straight_line';
+  const isRouteQuote = method === 'route';
+
+  return {
+    fee: band.fee,
+    eta: buildEtaWindow(durationMinutes, band.eta),
+    label: isRouteQuote ? `${distanceKm.toFixed(1)} km route` : `${distanceKm.toFixed(1)} km away`,
+    distanceKm,
+    durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : null,
+    source: isRouteQuote ? 'route' : 'distance',
+    method,
+    confidence: isRouteQuote ? 'confirmed' : 'estimate',
+  };
+}
+
 export function getFallbackDeliveryQuote(address = '') {
+  const normalizedAddress = normalizeAddress(address);
+
+  if (!normalizedAddress) {
+    return createPendingDeliveryQuote();
+  }
+
   const zone = detectDeliveryZone(address);
 
   return {
@@ -102,33 +170,39 @@ export function getFallbackDeliveryQuote(address = '') {
     eta: zone.eta,
     label: zone.name,
     distanceKm: null,
+    durationMinutes: null,
     source: 'zone',
+    method: 'keyword',
+    confidence: 'estimate',
   };
 }
 
 export function getDeliveryQuote({ orderType, address, customerLocation, restaurantLocation }) {
   if (orderType !== 'delivery') {
-    return {
-      fee: 0,
-      eta: '',
-      label: 'Pickup',
-      distanceKm: 0,
-      source: 'pickup',
-    };
+    return createPickupQuote();
   }
 
   const distanceKm = calculateDistanceKm(restaurantLocation, customerLocation);
 
   if (distanceKm !== null) {
-    const band = getDeliveryBand(distanceKm);
+    return buildDeliveryQuoteFromDistance(distanceKm);
+  }
 
-    return {
-      fee: band.fee,
-      eta: band.eta,
-      label: `${distanceKm.toFixed(1)} km away`,
-      distanceKm,
-      source: 'distance',
-    };
+  return getFallbackDeliveryQuote(address);
+}
+
+export function getDeliveryQuoteFromRoute({ orderType, address, routeDistanceKm, routeDurationMinutes = null }) {
+  if (orderType !== 'delivery') {
+    return createPickupQuote();
+  }
+
+  const numericDistance = Number(routeDistanceKm);
+
+  if (Number.isFinite(numericDistance) && numericDistance >= 0) {
+    return buildDeliveryQuoteFromDistance(numericDistance, {
+      durationMinutes: routeDurationMinutes,
+      method: 'route',
+    });
   }
 
   return getFallbackDeliveryQuote(address);
