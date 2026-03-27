@@ -49,7 +49,7 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-[#1A1A2E]">Welcome back</h1>
-            <p className="text-sm text-[#8E8E93]">Log in to Komi&apos;s Kenkey</p>
+            <p className="text-sm text-[#8E8E93]">Log in to Komis Kenkey</p>
           </div>
         </div>
 

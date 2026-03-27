@@ -59,7 +59,7 @@ export default function SignupPage() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-[#1A1A2E]">Create account</h1>
-            <p className="text-sm text-[#8E8E93]">Join Komi&apos;s Kenkey</p>
+            <p className="text-sm text-[#8E8E93]">Join Komis Kenkey</p>
           </div>
         </div>
 

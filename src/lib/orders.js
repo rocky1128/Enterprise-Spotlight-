@@ -1,127 +1,77 @@
-import { supabase } from './supabase';
+function buildHeaders(accessToken, includeJson = false) {
+  const headers = {};
 
-/**
- * Create a new order in the POS database (Supabase)
- * This creates the order with status 'pending_payment'.
- * When payment is confirmed, the status updates to 'paid' and appears in POS queue.
- */
-export async function createOrder({ items, total, customerName, customerPhone, deliveryAddress, notes, paymentReference, packaging = 'rubber' }) {
-  const now = new Date().toISOString();
-  const orderId = Date.now().toString();
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
 
-  const orderItems = items.map(item => ({
-    name: item.name,
-    price: item.price,
-    quantity: item.quantity,
-    category: item.category || 'mainPackages',
-  }));
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
 
-  const payload = {
-    id: orderId,
-    timestamp: now,
-    last_modified: now,
-    items: orderItems,
-    bundles: [{ id: Date.now(), name: 'Online Order', items: orderItems }],
-    total: Number(total),
-    status: 'pending_payment',
-    processed_by: 'Online Order',
-    user_role: 'customer',
-    order_type: 'online',
-    customer_name: customerName || null,
-    customer_phone: customerPhone || null,
-    delivery_address: deliveryAddress || null,
-    notes: notes ? `[Online] ${notes}` : '[Online Order]',
-    payment_amount: null,
-    balance_given: null,
-    payment_method: 'momo', // Paystack handles MoMo/Card
-    split_payments: null,
-    paid_at: null,
-    ready_at: null,
-    completed_at: null,
-    version: 1,
-    adjustments: [],
-    approval: null,
-    due_amount: null,
-    refund_due: null,
-    packaging,
-    payment_reference: paymentReference || null,
-  };
+  return headers;
+}
 
-  const { data, error } = await supabase
-    .from('orders')
-    .upsert(payload, { onConflict: 'id' })
-    .select()
-    .single();
+async function readJson(response, fallbackMessage) {
+  const data = await response.json();
 
-  if (error) {
-    console.error('Create order error:', error);
-    throw new Error('Failed to create order. Please try again.');
+  if (!response.ok) {
+    throw new Error(data.message || fallbackMessage);
   }
 
   return data;
 }
 
-/**
- * Update order status to 'paid' after successful payment
- */
-export async function confirmOrderPayment(orderId, paymentReference) {
-  const now = new Date().toISOString();
+export async function createOrder(payload, accessToken) {
+  const response = await fetch('/api/orders', {
+    method: 'POST',
+    headers: buildHeaders(accessToken, true),
+    body: JSON.stringify(payload),
+  });
 
-  const { data, error } = await supabase
-    .from('orders')
-    .update({
-      status: 'paid',
-      paid_at: now,
-      last_modified: now,
-      payment_method: 'momo',
-      payment_amount: null,
-      notes: `[Online Order] Payment ref: ${paymentReference}`,
-    })
-    .eq('id', orderId)
-    .select()
-    .single();
-
-  if (error) {
-    console.error('Confirm payment error:', error);
-    throw new Error('Failed to confirm payment.');
-  }
-
-  return data;
+  const data = await readJson(response, 'Failed to create order');
+  return data.order;
 }
 
-/**
- * Get order by ID for tracking
- */
-export async function getOrderById(orderId) {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .eq('id', orderId)
-    .single();
+export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, accessToken) {
+  const response = await fetch(`/api/orders/${orderId}/confirm-payment`, {
+    method: 'POST',
+    headers: buildHeaders(accessToken, true),
+    body: JSON.stringify({
+      paymentReference,
+      paymentAmount,
+    }),
+  });
 
-  if (error) {
-    console.error('Get order error:', error);
+  const data = await readJson(response, 'Failed to confirm payment');
+  return data.order;
+}
+
+export async function getMyOrders(accessToken) {
+  const response = await fetch('/api/orders', {
+    headers: buildHeaders(accessToken),
+  });
+
+  const data = await readJson(response, 'Failed to load orders');
+  return data.orders || [];
+}
+
+export async function getOrderById(orderId, options = {}) {
+  const searchParams = new URLSearchParams();
+
+  if (options.phone) {
+    searchParams.set('phone', options.phone);
+  }
+
+  const query = searchParams.toString();
+  const response = await fetch(`/api/orders/${orderId}${query ? `?${query}` : ''}`, {
+    headers: buildHeaders(options.accessToken),
+  });
+
+  if (response.status === 404) {
     return null;
   }
 
-  return data;
-}
-
-/**
- * Get orders by phone number for tracking
- */
-export async function getOrdersByPhone(phone) {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .eq('customer_phone', phone)
-    .order('timestamp', { ascending: false })
-    .limit(10);
-
-  if (error) {
-    console.error('Get orders by phone error:', error);
-    return [];
-  }
-
-  return data;
+  const data = await readJson(response, 'Failed to load order');
+  return data.order ?? null;
 }

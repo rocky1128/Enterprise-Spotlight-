@@ -1,90 +1,382 @@
 'use client';
 
 import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { useAuth } from './AuthContext';
+import { detectDeliveryZone, getDeliveryQuote } from '../lib/delivery';
+import { getRestaurantLocation } from '../lib/geocoding';
 
 const CartContext = createContext();
 
 const CART_STORAGE_KEY = 'komis_cart';
-const CUSTOMER_STORAGE_KEY = 'komis_customer';
+const CHECKOUT_STORAGE_KEY = 'komis_checkout';
+const PREFERENCES_STORAGE_KEY = 'komis_preferences';
+
+function createStorageKey(baseKey, userId) {
+  return `${baseKey}_${userId || 'guest'}`;
+}
+
+const defaultCustomerInfo = {
+  name: '',
+  phone: '',
+  address: '',
+  latitude: '',
+  longitude: '',
+  notes: '',
+};
+
+const defaultSchedule = {
+  type: 'asap',
+  slot: '',
+};
+
+const defaultDetectedLocation = null;
 
 export function CartProvider({ children }) {
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
-  const [customerInfo, setCustomerInfo] = useState({
-    name: '',
-    phone: '',
-    address: '',
-    notes: '',
-  });
+  const [orderType, setOrderType] = useState('delivery');
+  const [customerInfo, setCustomerInfo] = useState(defaultCustomerInfo);
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
+  const [favoriteItems, setFavoriteItems] = useState([]);
+  const [savedMeals, setSavedMeals] = useState([]);
+  const [detectedLocation, setDetectedLocationState] = useState(defaultDetectedLocation);
+  const [restaurantLocation, setRestaurantLocation] = useState(null);
+  const [schedule, setSchedule] = useState(defaultSchedule);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
-  // Load cart from localStorage on mount
+  const userId = user?.id || 'guest';
+
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(CART_STORAGE_KEY);
-      if (saved) setItems(JSON.parse(saved));
-      const savedCustomer = localStorage.getItem(CUSTOMER_STORAGE_KEY);
-      if (savedCustomer) setCustomerInfo(JSON.parse(savedCustomer));
-    } catch {}
+      const savedCart = localStorage.getItem(createStorageKey(CART_STORAGE_KEY, userId));
+      const savedCheckout = localStorage.getItem(createStorageKey(CHECKOUT_STORAGE_KEY, userId));
+      const savedPreferences = localStorage.getItem(createStorageKey(PREFERENCES_STORAGE_KEY, userId));
+
+      setItems(savedCart ? JSON.parse(savedCart) : []);
+
+      if (savedCheckout) {
+        const parsedCheckout = JSON.parse(savedCheckout);
+        setOrderType(parsedCheckout.orderType || 'delivery');
+        setCustomerInfo(parsedCheckout.customerInfo || defaultCustomerInfo);
+        setSelectedAddressId(parsedCheckout.selectedAddressId || null);
+        setSchedule(parsedCheckout.schedule || defaultSchedule);
+      } else {
+        setOrderType('delivery');
+        setCustomerInfo(defaultCustomerInfo);
+        setSelectedAddressId(null);
+        setSchedule(defaultSchedule);
+      }
+
+      if (savedPreferences) {
+        const parsedPreferences = JSON.parse(savedPreferences);
+        setFavoriteItems(parsedPreferences.favoriteItems || []);
+        setSavedMeals(parsedPreferences.savedMeals || []);
+        setSavedAddresses(parsedPreferences.savedAddresses || []);
+        setDetectedLocation(parsedPreferences.detectedLocation || defaultDetectedLocation);
+      } else {
+        setFavoriteItems([]);
+        setSavedMeals([]);
+        setSavedAddresses([]);
+        setDetectedLocation(defaultDetectedLocation);
+      }
+    } catch {
+      setItems([]);
+      setOrderType('delivery');
+      setCustomerInfo(defaultCustomerInfo);
+      setSelectedAddressId(null);
+      setFavoriteItems([]);
+      setSavedMeals([]);
+      setSavedAddresses([]);
+      setDetectedLocation(defaultDetectedLocation);
+      setSchedule(defaultSchedule);
+    } finally {
+      setHydrated(true);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    getRestaurantLocation().then((location) => {
+      if (isMounted && location) {
+        setRestaurantLocation(location);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Persist cart to localStorage
   useEffect(() => {
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
-  }, [items]);
+    if (!hydrated) return;
+    localStorage.setItem(createStorageKey(CART_STORAGE_KEY, userId), JSON.stringify(items));
+  }, [hydrated, items, userId]);
 
   useEffect(() => {
-    localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(customerInfo));
-  }, [customerInfo]);
+    if (!hydrated) return;
+    localStorage.setItem(createStorageKey(CHECKOUT_STORAGE_KEY, userId), JSON.stringify({
+      orderType,
+      customerInfo,
+      selectedAddressId,
+      schedule,
+    }));
+  }, [hydrated, orderType, customerInfo, selectedAddressId, schedule, userId]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem(createStorageKey(PREFERENCES_STORAGE_KEY, userId), JSON.stringify({
+      favoriteItems,
+      savedMeals,
+      savedAddresses,
+      detectedLocation,
+    }));
+  }, [hydrated, favoriteItems, savedMeals, savedAddresses, detectedLocation, userId]);
 
   const addItem = useCallback((item) => {
-    setItems(prev => {
-      const existing = prev.find(i => i.name === item.name);
+    setItems((previousItems) => {
+      const existing = previousItems.find((currentItem) => currentItem.name === item.name);
+
       if (existing) {
-        return prev.map(i =>
-          i.name === item.name ? { ...i, quantity: i.quantity + 1 } : i
-        );
+        return previousItems.map((currentItem) => (
+          currentItem.name === item.name
+            ? { ...currentItem, quantity: currentItem.quantity + 1 }
+            : currentItem
+        ));
       }
-      return [...prev, { ...item, quantity: 1 }];
+
+      return [...previousItems, { ...item, quantity: 1 }];
+    });
+  }, []);
+
+  const addItems = useCallback((nextItems) => {
+    setItems((previousItems) => {
+      const merged = [...previousItems];
+
+      nextItems.forEach((nextItem) => {
+        const existingIndex = merged.findIndex((currentItem) => currentItem.name === nextItem.name);
+
+        if (existingIndex >= 0) {
+          merged[existingIndex] = {
+            ...merged[existingIndex],
+            quantity: merged[existingIndex].quantity + nextItem.quantity,
+          };
+        } else {
+          merged.push({ ...nextItem });
+        }
+      });
+
+      return merged;
     });
   }, []);
 
   const removeItem = useCallback((name) => {
-    setItems(prev => prev.filter(i => i.name !== name));
+    setItems((previousItems) => previousItems.filter((item) => item.name !== name));
   }, []);
 
   const updateQuantity = useCallback((name, quantity) => {
     if (quantity <= 0) {
-      setItems(prev => prev.filter(i => i.name !== name));
-    } else {
-      setItems(prev => prev.map(i =>
-        i.name === name ? { ...i, quantity } : i
-      ));
+      setItems((previousItems) => previousItems.filter((item) => item.name !== name));
+      return;
     }
+
+    setItems((previousItems) => previousItems.map((item) => (
+      item.name === name ? { ...item, quantity } : item
+    )));
   }, []);
 
   const clearCart = useCallback(() => {
     setItems([]);
-    localStorage.removeItem(CART_STORAGE_KEY);
+    localStorage.removeItem(createStorageKey(CART_STORAGE_KEY, userId));
+  }, [userId]);
+
+  const toggleFavorite = useCallback((itemName) => {
+    setFavoriteItems((previousItems) => (
+      previousItems.includes(itemName)
+        ? previousItems.filter((name) => name !== itemName)
+        : [...previousItems, itemName]
+    ));
   }, []);
 
-  const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
-  const subtotal = items.reduce((sum, i) => sum + (i.price * i.quantity), 0);
-  const deliveryFee = subtotal > 0 ? 10 : 0;
+  const saveCurrentCartAsMeal = useCallback((name) => {
+    const trimmedName = name.trim();
+
+    if (!trimmedName || items.length === 0) {
+      return null;
+    }
+
+    const meal = {
+      id: `${Date.now()}`,
+      name: trimmedName,
+      items: items.map((item) => ({ ...item })),
+      total: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+      createdAt: new Date().toISOString(),
+    };
+
+    setSavedMeals((previousMeals) => [meal, ...previousMeals.filter((currentMeal) => currentMeal.name !== trimmedName)].slice(0, 8));
+    return meal;
+  }, [items]);
+
+  const removeSavedMeal = useCallback((mealId) => {
+    setSavedMeals((previousMeals) => previousMeals.filter((meal) => meal.id !== mealId));
+  }, []);
+
+  const applySavedMeal = useCallback((meal) => {
+    if (!meal?.items?.length) return;
+    addItems(meal.items);
+  }, [addItems]);
+
+  const saveAddress = useCallback(({ label, address, latitude = '', longitude = '' }) => {
+    const trimmedLabel = label.trim();
+    const trimmedAddress = address.trim();
+
+    if (!trimmedLabel || !trimmedAddress) {
+      return null;
+    }
+
+    const zone = detectDeliveryZone(trimmedAddress);
+    const nextAddress = {
+      id: `${Date.now()}`,
+      label: trimmedLabel,
+      address: trimmedAddress,
+      latitude,
+      longitude,
+      zoneId: zone.id,
+    };
+
+    setSelectedAddressId(nextAddress.id);
+    setCustomerInfo((currentInfo) => ({
+      ...currentInfo,
+      address: trimmedAddress,
+      latitude,
+      longitude,
+    }));
+    setSavedAddresses((previousAddresses) => [nextAddress, ...previousAddresses].slice(0, 6));
+    return nextAddress;
+  }, []);
+
+  const removeSavedAddress = useCallback((addressId) => {
+    setSavedAddresses((previousAddresses) => previousAddresses.filter((address) => address.id !== addressId));
+    setSelectedAddressId((currentId) => (currentId === addressId ? null : currentId));
+  }, []);
+
+  const applySavedAddress = useCallback((addressId) => {
+    const nextAddress = savedAddresses.find((address) => address.id === addressId);
+
+    if (!nextAddress) return;
+
+    setSelectedAddressId(nextAddress.id);
+    setCustomerInfo((currentInfo) => ({
+      ...currentInfo,
+      address: nextAddress.address,
+      latitude: nextAddress.latitude || '',
+      longitude: nextAddress.longitude || '',
+    }));
+  }, [savedAddresses]);
+
+  const updateCustomerAddress = useCallback((address, location = {}) => {
+    setSelectedAddressId(null);
+    setCustomerInfo((currentInfo) => ({
+      ...currentInfo,
+      address,
+      latitude: location.latitude || '',
+      longitude: location.longitude || '',
+    }));
+  }, []);
+
+  const setDetectedLocation = useCallback((location) => {
+    if (!location?.fullAddress && !location?.label) {
+      setDetectedLocationState(defaultDetectedLocation);
+      return;
+    }
+
+    setDetectedLocationState({
+      label: location.label || location.fullAddress,
+      fullAddress: location.fullAddress || location.label,
+      latitude: location.latitude || '',
+      longitude: location.longitude || '',
+    });
+  }, []);
+
+  const useDetectedLocationAsAddress = useCallback(() => {
+    if (!detectedLocation?.fullAddress) {
+      return;
+    }
+
+    setSelectedAddressId(null);
+    setCustomerInfo((currentInfo) => ({
+      ...currentInfo,
+      address: detectedLocation.fullAddress,
+      latitude: detectedLocation.latitude || '',
+      longitude: detectedLocation.longitude || '',
+    }));
+  }, [detectedLocation]);
+
+  const clearDetectedLocation = useCallback(() => {
+    setDetectedLocationState(defaultDetectedLocation);
+  }, []);
+
+  const selectedAddress = savedAddresses.find((address) => address.id === selectedAddressId) || null;
+  const customerLocation = customerInfo.latitude && customerInfo.longitude
+    ? { latitude: customerInfo.latitude, longitude: customerInfo.longitude }
+    : null;
+  const deliveryQuote = getDeliveryQuote({
+    orderType,
+    address: customerInfo.address,
+    customerLocation,
+    restaurantLocation,
+  });
+  const deliveryZone = {
+    name: deliveryQuote.label,
+    eta: deliveryQuote.eta,
+    source: deliveryQuote.source,
+    distanceKm: deliveryQuote.distanceKm,
+  };
+  const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
+  const deliveryFee = deliveryQuote.fee;
   const total = subtotal + deliveryFee;
 
   return (
     <CartContext.Provider value={{
       items,
       addItem,
+      addItems,
       removeItem,
       updateQuantity,
       clearCart,
       totalItems,
       subtotal,
-      deliveryFee,
       total,
+      deliveryFee,
+      orderType,
+      setOrderType,
       customerInfo,
       setCustomerInfo,
+      updateCustomerAddress,
+      savedAddresses,
+      saveAddress,
+      removeSavedAddress,
+      applySavedAddress,
+      selectedAddressId,
+      selectedAddress,
+      restaurantLocation,
+      deliveryQuote,
+      detectedLocation,
+      setDetectedLocation,
+      useDetectedLocationAsAddress,
+      clearDetectedLocation,
+      deliveryZone,
+      schedule,
+      setSchedule,
+      favoriteItems,
+      toggleFavorite,
+      savedMeals,
+      saveCurrentCartAsMeal,
+      removeSavedMeal,
+      applySavedMeal,
       isCartOpen,
       setIsCartOpen,
     }}>

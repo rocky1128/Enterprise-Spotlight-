@@ -8,31 +8,54 @@ const AuthContext = createContext();
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchProfile = useCallback(async (userId) => {
-    const { data } = await supabase
-      .from('customers')
-      .select('*')
-      .eq('id', userId)
-      .single();
-    setProfile(data);
-    return data;
+  const fetchProfile = useCallback(async (accessToken) => {
+    if (!accessToken) {
+      setProfile(null);
+      return null;
+    }
+
+    const response = await fetch('/api/profile', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+    if (!response.ok) {
+      setProfile(null);
+      return null;
+    }
+
+    const data = await response.json();
+    setProfile(data.profile ?? null);
+    return data.profile ?? null;
   }, []);
 
   useEffect(() => {
-    // Check active session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-      if (session?.user) fetchProfile(session.user.id);
+    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
+      setSession(currentSession ?? null);
+      setUser(currentSession?.user ?? null);
+
+      if (currentSession?.access_token) {
+        fetchProfile(currentSession.access_token);
+      } else {
+        setProfile(null);
+      }
+
       setLoading(false);
     });
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-      if (session?.user) fetchProfile(session.user.id);
-      else setProfile(null);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession ?? null);
+      setUser(nextSession?.user ?? null);
+
+      if (nextSession?.access_token) {
+        fetchProfile(nextSession.access_token);
+      } else {
+        setProfile(null);
+      }
     });
 
     return () => subscription.unsubscribe();
@@ -46,9 +69,9 @@ export function AuthProvider({ children }) {
         data: { full_name: fullName, phone },
       },
     });
+
     if (error) throw error;
 
-    // Create customer profile
     if (data.user) {
       await supabase.from('customers').upsert({
         id: data.user.id,
@@ -58,6 +81,7 @@ export function AuthProvider({ children }) {
         created_at: new Date().toISOString(),
       }, { onConflict: 'id' });
     }
+
     return data;
   };
 
@@ -69,32 +93,47 @@ export function AuthProvider({ children }) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    setSession(null);
     setUser(null);
     setProfile(null);
   };
 
   const updateProfile = async (updates) => {
-    if (!user) return;
-    const { data, error } = await supabase
-      .from('customers')
-      .update(updates)
-      .eq('id', user.id)
-      .select()
-      .single();
-    if (error) throw error;
-    setProfile(data);
-    return data;
+    if (!session?.access_token) {
+      throw new Error('Not authenticated');
+    }
+
+    const response = await fetch('/api/profile', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(updates),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Failed to update profile');
+    }
+
+    setProfile(data.profile ?? null);
+    return data.profile ?? null;
   };
 
   return (
     <AuthContext.Provider value={{
       user,
       profile,
+      session,
+      accessToken: session?.access_token || null,
       loading,
       signUp,
       signIn,
       signOut,
       updateProfile,
+      refreshProfile: () => fetchProfile(session?.access_token),
       isAuthenticated: !!user,
     }}>
       {children}

@@ -4,8 +4,9 @@
     {
       "name": "ordering-site",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd /c/Users/ishma/Desktop/restaurant-ordering && npx next dev -p 3000"],
-      "port": 3000
+      "runtimeArgs": ["-c", "cd /c/Users/ishma/Desktop/restaurant-ordering && npx next dev -p 3001"],
+      "port": 3001,
+      "autoPort": true
     }
   ]
 }

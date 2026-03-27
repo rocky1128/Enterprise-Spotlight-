@@ -1,5 +1,11 @@
 // Menu data synced with POS system
 
+const PLACEHOLDER_IMAGES = {
+  package: '/images/placeholders/package.svg',
+  promo: '/images/placeholders/promo.svg',
+  extra: '/images/placeholders/extra.svg',
+};
+
 export const menuData = {
   mainPackages: [
     { name: "Regular chicken", price: 39, image: "/images/menu/regular-chicken.jpg", description: "1 kenkey, chicken, omelette, chicken frank & sauces" },
@@ -10,16 +16,16 @@ export const menuData = {
     { name: "Pork lovers", price: 60, image: "/images/menu/pork.jpg", description: "2 kenkey, pork, omelette, chicken frank & sauces" },
     { name: "Bossu", price: 62, image: "/images/menu/bossu.jpg", description: "2 kenkey, chicken, gizzard, omelette, frank & sauces" },
     { name: "YOLO / Twa we num", price: 150, image: "/images/menu/yolo.jpg", description: "3 kenkey, fish, chicken, pork, gizzard, turkey & more" },
-    { name: "Cedi saver", price: 24, image: "/images/menu/cedi-saver.jpg", description: "1 kenkey & chicken" },
-    { name: "Beefy up", price: 30, image: "/images/menu/beefy-up.jpg", description: "1 kenkey, beef sausage & omelette" },
-    { name: "Meatlovers", price: 110, image: "/images/menu/meatlovers.jpg", description: "2 kenkey, chicken, fish, turkey, beef sausage & omelette" },
-    { name: "Promo pack", price: 90, image: "/images/menu/promo-pack.jpg", description: "2 kenkey, chicken, omelette, chicken frank & sauces" },
-    { name: "TikTok Turkey", price: 65, image: "/images/menu/tiktok-turkey.jpg", description: "2 kenkey, turkey, omelette, chicken frank & sauces" },
-    { name: "Ghanaman", price: 60, image: "/images/menu/ghanaman.jpg", description: "2 kenkey, fish, chicken & omelette" },
-    { name: "Assorted rice", price: 100, image: "/images/menu/assorted-rice.jpg", description: "Assorted rice plate with chicken" },
-    { name: "Bossu reloaded", price: 95, image: "/images/menu/bossu-reloaded.jpg", description: "3 kenkey, chicken, gizzard, turkey, omelette & frank" },
-    { name: "Gizzard pack with 1 kenkey", price: 45, image: "/images/menu/gizzard-pack-1-kenkey.jpg", description: "1 kenkey, gizzard & omelette" },
-    { name: "Gizzard pack with 2 kenkey", price: 50, image: "/images/menu/gizzard-pack-2-kenkey.jpg", description: "2 kenkey, gizzard & omelette" },
+    { name: "Cedi saver", price: 24, image: PLACEHOLDER_IMAGES.package, description: "1 kenkey & chicken" },
+    { name: "Beefy up", price: 30, image: PLACEHOLDER_IMAGES.package, description: "1 kenkey, beef sausage & omelette" },
+    { name: "Meatlovers", price: 110, image: PLACEHOLDER_IMAGES.package, description: "2 kenkey, chicken, fish, turkey, beef sausage & omelette" },
+    { name: "Promo pack", price: 90, image: PLACEHOLDER_IMAGES.package, description: "2 kenkey, chicken, omelette, chicken frank & sauces" },
+    { name: "TikTok Turkey", price: 65, image: PLACEHOLDER_IMAGES.package, description: "2 kenkey, turkey, omelette, chicken frank & sauces" },
+    { name: "Ghanaman", price: 60, image: PLACEHOLDER_IMAGES.package, description: "2 kenkey, fish, chicken & omelette" },
+    { name: "Assorted rice", price: 100, image: PLACEHOLDER_IMAGES.package, description: "Assorted rice plate with chicken" },
+    { name: "Bossu reloaded", price: 95, image: PLACEHOLDER_IMAGES.package, description: "3 kenkey, chicken, gizzard, turkey, omelette & frank" },
+    { name: "Gizzard pack with 1 kenkey", price: 45, image: PLACEHOLDER_IMAGES.package, description: "1 kenkey, gizzard & omelette" },
+    { name: "Gizzard pack with 2 kenkey", price: 50, image: PLACEHOLDER_IMAGES.package, description: "2 kenkey, gizzard & omelette" },
   ],
   extras: [
     { name: "1 plate of assorted rice", price: 20, image: "/images/extras/assorted-rice-plate.webp" },
@@ -40,14 +46,14 @@ export const menuData = {
     { name: "Gizzard", price: 20, image: "/images/extras/gizzard.webp" },
     { name: "Soft drinks", price: 10, image: "/images/extras/soft-drinks.webp" },
     { name: "Bottled water", price: 5, image: "/images/extras/bottled-water.webp" },
-    { name: "Ceres juice", price: 26, image: "/images/extras/ceres-juice.webp" },
-    { name: "Tsoofi", price: 35, image: "/images/extras/tsoofi.webp" },
-    { name: "Shrimps", price: 20, image: "/images/extras/shrimps.webp" },
+    { name: "Ceres juice", price: 26, image: PLACEHOLDER_IMAGES.extra },
+    { name: "Tsoofi", price: 35, image: PLACEHOLDER_IMAGES.extra },
+    { name: "Shrimps", price: 20, image: PLACEHOLDER_IMAGES.extra },
   ],
   promotions: [
-    { name: "Students Promo - Option 1", price: 50, image: "/images/promos/students-option1.jpg", description: "1 kenkey, chicken, egg & gizzard" },
-    { name: "Students Promo - Option 2", price: 50, image: "/images/promos/students-option2.jpg", description: "1 kenkey, turkey, fish & egg" },
-    { name: "Love box package", price: 200, image: "/images/promos/love-box.jpg", description: "Special love box package for two" },
+    { name: "Students Promo - Option 1", price: 50, image: PLACEHOLDER_IMAGES.promo, description: "1 kenkey, chicken, egg & gizzard" },
+    { name: "Students Promo - Option 2", price: 50, image: PLACEHOLDER_IMAGES.promo, description: "1 kenkey, turkey, fish & egg" },
+    { name: "Love box package", price: 200, image: PLACEHOLDER_IMAGES.promo, description: "Special love box package for two" },
   ],
 };
 

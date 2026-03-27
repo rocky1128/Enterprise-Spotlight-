@@ -1,0 +1,111 @@
+import { NextResponse } from 'next/server';
+import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+
+function buildOrderPayload(body) {
+  const now = new Date().toISOString();
+  const orderId = Date.now().toString();
+  const orderItems = body.items.map((item) => ({
+    name: item.name,
+    price: item.price,
+    quantity: item.quantity,
+    category: item.category || 'mainPackages',
+  }));
+
+  const noteSegments = ['[Online Order]'];
+
+  if (body.notes) noteSegments.push(body.notes.trim());
+  if (body.scheduleLabel) noteSegments.push(`Schedule: ${body.scheduleLabel}`);
+  if (body.zoneName) noteSegments.push(`Zone: ${body.zoneName}`);
+  if (body.addressLabel) noteSegments.push(`Address: ${body.addressLabel}`);
+  if (body.paymentReference) noteSegments.push(`Ref: ${body.paymentReference}`);
+
+  return {
+    id: orderId,
+    timestamp: now,
+    last_modified: now,
+    items: orderItems,
+    bundles: [{ id: Date.now(), name: 'Online Order', items: orderItems }],
+    total: Number(body.total),
+    status: 'pending_payment',
+    processed_by: 'Online Order',
+    user_role: 'customer',
+    order_type: body.orderType,
+    customer_name: body.customerName || null,
+    customer_phone: body.customerPhone || null,
+    delivery_address: body.deliveryAddress || null,
+    notes: noteSegments.join(' | '),
+    payment_amount: null,
+    balance_given: null,
+    payment_method: 'momo',
+    split_payments: null,
+    paid_at: null,
+    ready_at: null,
+    completed_at: null,
+    version: 1,
+    adjustments: [],
+    approval: null,
+    due_amount: null,
+    refund_due: null,
+    packaging: body.packaging || 'rubber',
+  };
+}
+
+export async function GET(request) {
+  const { accessToken, user } = await getAuthenticatedUser(request);
+
+  if (!user || !accessToken) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }
+
+  const supabase = createServerSupabaseClient(accessToken);
+  const { data: profile, error: profileError } = await supabase
+    .from('customers')
+    .select('phone')
+    .eq('id', user.id)
+    .single();
+
+  if (profileError || !profile?.phone) {
+    return NextResponse.json({ orders: [] });
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .eq('customer_phone', profile.phone)
+    .order('timestamp', { ascending: false })
+    .limit(10);
+
+  if (error) {
+    return NextResponse.json({ message: 'Failed to load orders' }, { status: 500 });
+  }
+
+  return NextResponse.json({ orders: data || [] });
+}
+
+export async function POST(request) {
+  const { accessToken, user } = await getAuthenticatedUser(request);
+
+  if (!user || !accessToken) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }
+
+  const body = await request.json();
+
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    return NextResponse.json({ message: 'Order items are required' }, { status: 400 });
+  }
+
+  const supabase = createServerSupabaseClient(accessToken);
+  const payload = buildOrderPayload(body);
+  const { data, error } = await supabase
+    .from('orders')
+    .upsert(payload, { onConflict: 'id' })
+    .select()
+    .single();
+
+  if (error) {
+    return NextResponse.json({ message: 'Failed to create order' }, { status: 500 });
+  }
+
+  return NextResponse.json({ order: data });
+}
