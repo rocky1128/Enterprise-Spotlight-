@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -15,8 +16,14 @@ export default function Footer() {
           {/* Brand */}
           <div>
             <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-9 h-9 bg-gradient-to-br from-brand-400 to-brand-600 rounded-xl flex items-center justify-center">
-                <span className="text-white font-bold text-base">K</span>
+              <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-white/10">
+                <Image
+                  src="/images/komis.png"
+                  alt="Komis Kenkey logo"
+                  width={36}
+                  height={36}
+                  className="h-full w-full object-contain"
+                />
               </div>
               <span className="font-bold text-lg tracking-tight">Komis Kenkey</span>
             </div>
@@ -30,7 +37,8 @@ export default function Footer() {
             <h3 className="font-semibold text-sm mb-4 text-white/80 uppercase tracking-wider text-2xs">Quick Links</h3>
             <ul className="space-y-3">
               {[
-                { href: '/', label: 'Menu' },
+                { href: '/', label: 'Home' },
+                { href: '/menu', label: 'Menu' },
                 { href: '/track', label: 'My Orders' },
                 { href: '/profile', label: 'Profile' },
                 { href: '/cart', label: 'Cart' },

@@ -9,6 +9,7 @@ import { useToast } from '../../context/ToastContext';
 import { getMyOrders } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getZoneById } from '../../lib/delivery';
+import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 const STATUS_MAP = {
   pending_payment: { label: 'Pending payment', color: 'badge-neutral' },
@@ -41,6 +42,8 @@ export default function ProfilePage() {
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState({ fullName: '', phone: '' });
+
+  useRoutePrefetch(['/menu', '/cart', '/checkout', '/track', '/order']);
 
   useEffect(() => {
     setForm({
@@ -298,7 +301,7 @@ export default function ProfilePage() {
         ) : ordersLoaded ? (
           <div className="text-center py-10 bg-white rounded-2xl shadow-card">
             <p className="text-base text-ink-500">No past orders yet</p>
-            <Link href="/" className="text-sm text-brand-600 font-semibold mt-2 inline-block hover:text-brand-700 transition-colors">
+            <Link href="/menu" className="text-sm text-brand-600 font-semibold mt-2 inline-block hover:text-brand-700 transition-colors">
               Browse menu
             </Link>
           </div>
@@ -327,7 +330,7 @@ export default function ProfilePage() {
                     <button onClick={() => applySavedAddress(address.id)} className="text-left flex-1">
                       <p className="text-sm font-semibold text-ink-900">{address.label}</p>
                       <p className="text-xs text-ink-500 mt-0.5">{address.address}</p>
-                      <p className="text-2xs text-brand-600 mt-1.5 font-medium">{zone.name} · {zone.eta}</p>
+                      <p className="text-2xs text-brand-600 mt-1.5 font-medium">{zone.name} - {zone.eta}</p>
                     </button>
                     <button
                       onClick={() => removeSavedAddress(address.id)}

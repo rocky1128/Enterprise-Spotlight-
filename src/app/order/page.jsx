@@ -8,6 +8,7 @@ import { formatPrice } from '../../lib/menu-data';
 import { initiatePayment, generateReference } from '../../lib/paystack';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 const STATUS_MAP = {
   pending_payment: { label: 'Awaiting Payment', color: 'badge-neutral', step: -1 },
@@ -77,7 +78,7 @@ function StatusSplash({ order }) {
         </svg>
       </div>
       <h1 className="text-xl font-bold text-ink-900 tracking-tight">Preparing your order</h1>
-      <p className="text-base text-ink-500 mt-1.5">Payment confirmed — your food is being made.</p>
+      <p className="text-base text-ink-500 mt-1.5">Payment confirmed. Your food is being made.</p>
     </div>
   );
 }
@@ -92,6 +93,8 @@ function OrderContent() {
   const [loading, setLoading] = useState(true);
   const [isRetrying, setIsRetrying] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState('');
+
+  useRoutePrefetch(['/menu', '/track', '/cart']);
 
   useEffect(() => {
     if (!orderId) return undefined;
@@ -162,10 +165,10 @@ function OrderContent() {
               showToast('Payment confirmed', 'success');
               setPaymentMessage('');
             } else {
-              setPaymentMessage('Payment submitted. Confirming — this page will update automatically.');
+              setPaymentMessage('Payment submitted. Confirming now. This page will update automatically.');
             }
           } catch {
-            setPaymentMessage('Payment submitted. Confirming — this page will update automatically.');
+            setPaymentMessage('Payment submitted. Confirming now. This page will update automatically.');
           } finally {
             setIsRetrying(false);
           }
@@ -198,7 +201,7 @@ function OrderContent() {
       <div className="flex flex-col items-center justify-center min-h-[60vh] px-6 text-center">
         <h2 className="text-xl font-bold text-ink-900 tracking-tight">Order not found</h2>
         <p className="text-base text-ink-500 mt-1">Check the order ID and try again</p>
-        <Link href="/" className="btn-green mt-6">Back to menu</Link>
+        <Link href="/menu" className="btn-green mt-6">Back to menu</Link>
       </div>
     );
   }
@@ -316,7 +319,7 @@ function OrderContent() {
       </div>
 
       <div className="space-y-2.5 mt-6">
-        <Link href="/" className="btn-green w-full text-center block">Order again</Link>
+        <Link href="/menu" className="btn-green w-full text-center block">Order again</Link>
         <Link href="/track" className="btn-outline w-full text-center block">My orders</Link>
       </div>
     </div>

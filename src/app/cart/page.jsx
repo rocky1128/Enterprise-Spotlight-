@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
 import { formatPrice } from '../../lib/menu-data';
+import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 export default function CartPage() {
   const {
@@ -19,6 +20,8 @@ export default function CartPage() {
     deliveryZone,
   } = useCart();
   const { showToast } = useToast();
+
+  useRoutePrefetch(items.length > 0 ? ['/menu', '/checkout', '/track'] : ['/menu']);
 
   const handleClear = () => {
     clearCart();
@@ -40,7 +43,7 @@ export default function CartPage() {
         </div>
         <h2 className="text-xl font-bold tracking-tight text-ink-900">Your cart is empty</h2>
         <p className="mt-1.5 text-base text-ink-500">Browse the menu to add items</p>
-        <Link href="/" className="btn-green mt-6">Browse menu</Link>
+        <Link href="/menu" className="btn-green mt-6">Browse menu</Link>
       </div>
     );
   }
@@ -132,7 +135,7 @@ export default function CartPage() {
         <Link href="/checkout" className="btn-green block w-full text-center">
           Proceed to checkout - {formatPrice(total)}
         </Link>
-        <Link href="/" className="btn-outline block w-full text-center">
+        <Link href="/menu" className="btn-outline block w-full text-center">
           Add more items
         </Link>
       </div>

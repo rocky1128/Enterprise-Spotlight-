@@ -1,5 +1,5 @@
-import MenuExperience from '../components/MenuExperience';
+import HomeLanding from '../components/HomeLanding';
 
-export default function MenuPage() {
-  return <MenuExperience mode="menu" />;
+export default function HomePage() {
+  return <HomeLanding />;
 }

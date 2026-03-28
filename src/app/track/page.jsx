@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { getOrderById, getMyOrders } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { useAuth } from '../../context/AuthContext';
+import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 const STATUS_MAP = {
   pending_payment: { label: 'Awaiting Payment', color: 'badge-neutral' },
@@ -22,6 +23,8 @@ export default function TrackPage() {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState('');
+
+  useRoutePrefetch(['/menu', '/cart', '/profile', '/order']);
 
   useEffect(() => {
     if (!isAuthenticated || !accessToken) return;
