@@ -12,6 +12,7 @@ import { generateReference, initiatePayment, preloadPaymentClient } from '../../
 import { searchAddressSuggestions } from '../../lib/geocoding';
 import { detectCurrentLocationAddress } from '../../lib/current-location';
 import { formatScheduleLabel, getAvailableScheduleSlots } from '../../lib/scheduling';
+import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
 
@@ -29,13 +30,6 @@ const PAYMENT_OPTIONS = [
     helper: 'Use Visa or Mastercard in Paystack.',
     channels: ['card'],
     enabled: true,
-  },
-  {
-    key: 'cash',
-    label: 'Cash',
-    helper: 'Coming soon for online checkout.',
-    channels: [],
-    enabled: false,
   },
 ];
 
@@ -154,7 +148,7 @@ export default function CheckoutPage() {
     schedule,
     setSchedule,
   } = useCart();
-  const { isAuthenticated, profile, user, accessToken } = useAuth();
+  const { isAuthenticated, profile, user, accessToken, loading: authLoading } = useAuth();
 
   const [step, setStep] = useState('location');
   const [errors, setErrors] = useState({});
@@ -176,6 +170,8 @@ export default function CheckoutPage() {
   const contactPhone = customerInfo.phone || profile?.phone || '';
   const deliveryAddress = customerInfo.address || detectedLocation?.fullAddress || '';
   const canProceedFromLocation = orderType === 'pickup' || Boolean(deliveryAddress.trim());
+
+  useRoutePrefetch(['/cart', '/menu', '/order', '/track']);
 
   useEffect(() => {
     preloadPaymentClient();
@@ -224,6 +220,14 @@ export default function CheckoutPage() {
     return () => window.clearTimeout(timeoutId);
   }, [customerInfo.address, orderType]);
 
+  if (authLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center px-6">
+        <div className="h-8 w-8 spinner" />
+      </div>
+    );
+  }
+
   if (items.length === 0) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
@@ -234,7 +238,7 @@ export default function CheckoutPage() {
         </div>
         <h2 className="text-xl font-bold tracking-tight text-ink-900">Nothing to checkout</h2>
         <p className="mt-1 text-base text-ink-500">Add items from the menu first</p>
-        <Link href="/" className="btn-green mt-6">Browse menu</Link>
+        <Link href="/menu" className="btn-green mt-6">Browse menu</Link>
       </div>
     );
   }

@@ -3,14 +3,24 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCart } from '../context/CartContext';
+import { useRoutePrefetch } from '../hooks/useRoutePrefetch';
 
 const navItems = [
   {
     href: '/',
-    label: 'Menu',
+    label: 'Home',
     icon: (active) => (
       <svg className="w-[22px] h-[22px]" fill={active ? 'currentColor' : 'none'} viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.7} stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+      </svg>
+    ),
+  },
+  {
+    href: '/menu',
+    label: 'Menu',
+    icon: (active) => (
+      <svg className="w-[22px] h-[22px]" fill={active ? 'currentColor' : 'none'} viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.7} stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 5.25h16.5M3.75 12h16.5M3.75 18.75h16.5" />
       </svg>
     ),
   },
@@ -48,13 +58,19 @@ export default function BottomNav() {
   const pathname = usePathname();
   const { totalItems } = useCart();
 
+  useRoutePrefetch(['/', '/menu', '/cart', '/track', '/profile']);
+
   if (pathname.startsWith('/auth') || pathname.startsWith('/checkout') || pathname.startsWith('/order')) return null;
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-ink-200/60 shadow-nav md:hidden safe-area-bottom">
       <div className="flex items-center justify-around h-[62px] max-w-md mx-auto px-2">
         {navItems.map(({ href, label, icon, showBadge }) => {
-          const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
+          const isActive = href === '/'
+            ? pathname === '/'
+            : href === '/menu'
+              ? pathname.startsWith('/menu') || pathname.startsWith('/search')
+              : pathname.startsWith(href);
 
           return (
             <Link

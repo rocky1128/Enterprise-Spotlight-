@@ -32,97 +32,116 @@ export default function MenuCard({ item }) {
   return (
     <div className="card-hover group flex flex-col h-full">
       {/* Image */}
-      <div className="relative aspect-[16/10] bg-surface-100 overflow-hidden">
+      <div className="relative aspect-square bg-surface-100 overflow-hidden sm:aspect-[16/10]">
         {showImage ? (
           <Image
             src={item.image}
             alt={item.name}
             fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            sizes="(max-width: 640px) 33vw, (max-width: 1200px) 25vw, 33vw"
             className="object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
             onError={() => setImageError(true)}
             draggable={false}
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-start justify-end bg-gradient-to-br from-brand-50 via-white to-brand-100/60 p-4">
-            <div className="w-9 h-9 rounded-xl bg-white/90 flex items-center justify-center shadow-card">
-              <svg className="w-4 h-4 text-brand-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+          <div className="flex h-full w-full flex-col items-start justify-end bg-gradient-to-br from-brand-50 via-white to-brand-100/60 p-2.5 sm:p-4">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/90 shadow-card sm:h-9 sm:w-9 sm:rounded-xl">
+              <svg className="h-3.5 w-3.5 text-brand-500 sm:h-4 sm:w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v18m9-9H3" />
               </svg>
             </div>
-            <p className="mt-2.5 section-label text-[10px]">
+            <p className="mt-2 section-label text-[9px] sm:mt-2.5 sm:text-[10px]">
               {item.category === 'promotions' ? 'Featured promo' : item.category === 'extras' ? 'Extra item' : 'Fresh package'}
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-ink-900">{item.name}</p>
+            <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-ink-900 sm:text-sm">{item.name}</p>
           </div>
         )}
 
         {/* Favorite button */}
         <button
           onClick={handleFavoriteToggle}
-          className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full backdrop-blur-md transition-all duration-150 ${
+          className={`absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md transition-all duration-150 sm:right-2.5 sm:top-2.5 sm:h-8 sm:w-8 ${
             isFavorite
               ? 'bg-ink-900/90 text-white shadow-float'
               : 'bg-white/80 text-ink-700 hover:bg-white ring-1 ring-black/[0.04]'
           }`}
           aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
         >
-          <svg className="w-3.5 h-3.5 mx-auto" fill={isFavorite ? 'currentColor' : 'none'} viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+          <svg className="mx-auto h-3 w-3 sm:h-3.5 sm:w-3.5" fill={isFavorite ? 'currentColor' : 'none'} viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M21.435 6.582a5.54 5.54 0 00-7.842 0L12 8.175l-1.593-1.593a5.54 5.54 0 00-7.842 7.842l1.593 1.593L12 23.1l7.842-7.083 1.593-1.593a5.54 5.54 0 000-7.842z" />
           </svg>
         </button>
 
         {/* Price badge */}
-        <div className="absolute bottom-2.5 left-2.5 bg-white/95 backdrop-blur-sm px-2.5 py-1 rounded-lg ring-1 ring-black/[0.04]">
-          <span className="font-bold text-ink-900 text-xs">{formatPrice(item.price)}</span>
+        <div className="absolute bottom-2 left-2 rounded-lg bg-white/95 px-2 py-1 backdrop-blur-sm ring-1 ring-black/[0.04] sm:bottom-2.5 sm:left-2.5 sm:px-2.5">
+          <span className="text-[10px] font-bold text-ink-900 sm:text-xs">{formatPrice(item.price)}</span>
         </div>
 
         {/* Promo badge */}
         {item.category === 'promotions' && (
-          <div className="absolute top-2.5 left-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg uppercase tracking-wider shadow-btn">
+          <div className="absolute left-2 top-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-white shadow-btn sm:left-2.5 sm:top-2.5 sm:px-2.5 sm:text-[10px]">
             Promo
           </div>
         )}
       </div>
 
       {/* Content */}
-      <div className="p-3 flex flex-col flex-1">
-        <h3 className="font-semibold text-ink-900 text-sm leading-snug">{item.name}</h3>
+      <div className="flex flex-1 flex-col p-2.5 sm:p-3">
+        <h3 className="line-clamp-2 text-xs font-semibold leading-snug text-ink-900 sm:text-sm">{item.name}</h3>
         {item.description && (
-          <p className="text-2xs text-ink-500 mt-1 line-clamp-2 leading-relaxed">{item.description}</p>
+          <p className="mt-1 hidden line-clamp-2 text-2xs leading-relaxed text-ink-500 sm:block">{item.description}</p>
         )}
 
-        <div className="mt-auto pt-3">
+        <div className="mt-auto pt-2 sm:pt-3">
           {quantity === 0 ? (
-            <button
-              onClick={handleAdd}
-              className={`w-full py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 ${
-                isAdding
-                  ? 'bg-brand-500 text-white scale-[0.97]'
-                  : 'bg-surface-100 text-ink-900 hover:bg-surface-200 active:scale-[0.97] ring-1 ring-ink-200/50'
-              }`}
-            >
-              {isAdding ? (
-                <span className="flex items-center justify-center gap-1.5">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+            <>
+              <button
+                onClick={handleAdd}
+                aria-label={`Add ${item.name} to cart`}
+                className={`flex h-9 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all duration-200 sm:hidden ${
+                  isAdding
+                    ? 'bg-brand-500 text-white scale-[0.97]'
+                    : 'bg-surface-100 text-ink-900 hover:bg-surface-200 active:scale-[0.97] ring-1 ring-ink-200/50'
+                }`}
+              >
+                {isAdding ? (
+                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
                   </svg>
-                  Added
-                </span>
-              ) : 'Add to cart'}
-            </button>
+                ) : '+'}
+              </button>
+              <button
+                onClick={handleAdd}
+                className={`hidden w-full rounded-xl py-2.5 text-xs font-semibold transition-all duration-200 sm:block ${
+                  isAdding
+                    ? 'bg-brand-500 text-white scale-[0.97]'
+                    : 'bg-surface-100 text-ink-900 hover:bg-surface-200 active:scale-[0.97] ring-1 ring-ink-200/50'
+                }`}
+              >
+                {isAdding ? (
+                  <span className="flex items-center justify-center gap-1.5">
+                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                    Added
+                  </span>
+                ) : 'Add to cart'}
+              </button>
+            </>
           ) : (
-            <div className="flex items-center justify-between bg-brand-500 rounded-xl p-0.5">
+            <div className="flex items-center justify-between rounded-xl bg-brand-500 p-0.5">
               <button
                 onClick={() => updateQuantity(item.name, quantity - 1)}
-                className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center text-white font-bold text-sm hover:bg-white/30 transition-colors active:scale-95"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/20 text-xs font-bold text-white transition-colors hover:bg-white/30 active:scale-95 sm:h-8 sm:w-8 sm:text-sm"
+                aria-label={`Remove one ${item.name}`}
               >
                 &minus;
               </button>
-              <span className="font-bold text-white text-sm min-w-[1.5rem] text-center tabular-nums">{quantity}</span>
+              <span className="min-w-[1.25rem] text-center text-xs font-bold tabular-nums text-white sm:min-w-[1.5rem] sm:text-sm">{quantity}</span>
               <button
                 onClick={() => updateQuantity(item.name, quantity + 1)}
-                className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center text-white font-bold text-sm hover:bg-white/30 transition-colors active:scale-95"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/20 text-xs font-bold text-white transition-colors hover:bg-white/30 active:scale-95 sm:h-8 sm:w-8 sm:text-sm"
+                aria-label={`Add one ${item.name}`}
               >
                 +
               </button>
