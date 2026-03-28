@@ -9,6 +9,8 @@ import { getAllItems, formatPrice } from '../lib/menu-data';
 import { useCart } from '../context/CartContext';
 import { useRoutePrefetch } from '../hooks/useRoutePrefetch';
 
+const DEFAULT_STICKY_BAR_HEIGHT = 116;
+
 function CartSummaryPanel({ inline = false }) {
   const {
     items,
@@ -108,7 +110,10 @@ function CartSummaryPanel({ inline = false }) {
 export default function MenuExperience({ mode = 'menu' }) {
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
+  const [stickyBarHeight, setStickyBarHeight] = useState(DEFAULT_STICKY_BAR_HEIGHT);
+  const [showStickyShadow, setShowStickyShadow] = useState(false);
   const menuSectionRef = useRef(null);
+  const stickyBarRef = useRef(null);
   const { totalItems, total } = useCart();
 
   const allItems = useMemo(() => getAllItems(), []);
@@ -122,6 +127,58 @@ export default function MenuExperience({ mode = 'menu' }) {
       menuSectionRef.current?.scrollIntoView({ block: 'start' });
     }
   }, [isSearchMode]);
+
+  useEffect(() => {
+    const stickyBar = stickyBarRef.current;
+    if (!stickyBar) return undefined;
+
+    const updateStickyBarHeight = () => {
+      const nextHeight = Math.ceil(stickyBar.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setStickyBarHeight((currentHeight) => (
+          currentHeight === nextHeight ? currentHeight : nextHeight
+        ));
+      }
+    };
+
+    updateStickyBarHeight();
+
+    const resizeObserver = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => updateStickyBarHeight());
+
+    resizeObserver?.observe(stickyBar);
+    window.addEventListener('resize', updateStickyBarHeight);
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', updateStickyBarHeight);
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateStickyShadow = () => {
+      const menuSectionTop = menuSectionRef.current?.getBoundingClientRect().top;
+      if (typeof menuSectionTop !== 'number') return;
+
+      const headerHeightValue = getComputedStyle(document.documentElement)
+        .getPropertyValue('--site-header-height')
+        .trim();
+      const parsedHeaderHeight = Number.parseFloat(headerHeightValue);
+      const headerHeight = Number.isNaN(parsedHeaderHeight) ? 60 : parsedHeaderHeight;
+
+      setShowStickyShadow(menuSectionTop < headerHeight);
+    };
+
+    updateStickyShadow();
+    window.addEventListener('scroll', updateStickyShadow, { passive: true });
+    window.addEventListener('resize', updateStickyShadow);
+
+    return () => {
+      window.removeEventListener('scroll', updateStickyShadow);
+      window.removeEventListener('resize', updateStickyShadow);
+    };
+  }, []);
 
   const filtered = useMemo(() => {
     let result = allItems;
@@ -143,39 +200,55 @@ export default function MenuExperience({ mode = 'menu' }) {
 
   return (
     <div className="overflow-x-hidden bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] pb-6">
-      <div className="mx-auto max-w-6xl px-3 pb-24 pt-2 sm:px-6 sm:pt-6">
+      <div className="mx-auto max-w-6xl px-3 pb-24 pt-0 sm:px-6 sm:pt-6">
         <div className={`grid items-start gap-6 ${hasDesktopCart ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : 'xl:grid-cols-1'}`}>
           <div className="min-w-0">
-            <div ref={menuSectionRef} className="sticky top-[60px] z-40 space-y-3 overflow-hidden rounded-[24px] border border-ink-200/70 bg-white px-3 py-3 shadow-[0_14px_30px_rgba(15,23,42,0.08)] md:top-[72px] md:bg-white/95 md:backdrop-blur-md">
-              <SearchBar
-                value={search}
-                onChange={setSearch}
-                autoFocus={isSearchMode}
-                placeholder="Search menu items"
-              />
-              <CategoryFilter active={category} onChange={setCategory} />
+            <div
+              ref={menuSectionRef}
+              style={{ scrollMarginTop: 'calc(var(--site-header-height) + 12px)' }}
+            >
+              <div className="sticky top-[var(--site-header-height)] z-[100] h-0">
+                <div
+                  ref={stickyBarRef}
+                  className={`space-y-3 bg-white px-4 py-3 transition-shadow duration-200 ${
+                    showStickyShadow
+                      ? 'shadow-[0_2px_8px_rgba(0,0,0,0.06)]'
+                      : ''
+                  }`}
+                >
+                  <SearchBar
+                    value={search}
+                    onChange={setSearch}
+                    autoFocus={isSearchMode}
+                    placeholder="Search menu items"
+                  />
+                  <CategoryFilter active={category} onChange={setCategory} />
+                </div>
+              </div>
             </div>
 
-            {filtered.length > 0 ? (
-              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-3">
-                {filtered.map((item) => (
-                  <MenuCard key={item.name} item={item} />
-                ))}
-              </div>
-            ) : (
-              <div className="mt-6 rounded-[24px] border border-dashed border-ink-200 bg-white px-6 py-16 text-center shadow-card">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-100">
-                  <svg className="h-6 w-6 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                  </svg>
+            <div style={{ paddingTop: `${stickyBarHeight + 16}px` }}>
+              {filtered.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-3">
+                  {filtered.map((item) => (
+                    <MenuCard key={item.name} item={item} />
+                  ))}
                 </div>
-                <h2 className="mt-4 text-lg font-bold text-ink-900">No items matched that search</h2>
-                <p className="mt-1 text-sm text-ink-500">Try another keyword or switch categories.</p>
-              </div>
-            )}
+              ) : (
+                <div className="rounded-[24px] border border-dashed border-ink-200 bg-white px-6 py-16 text-center shadow-card">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-100">
+                    <svg className="h-6 w-6 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                    </svg>
+                  </div>
+                  <h2 className="mt-4 text-lg font-bold text-ink-900">No items matched that search</h2>
+                  <p className="mt-1 text-sm text-ink-500">Try another keyword or switch categories.</p>
+                </div>
+              )}
 
-            <div className="mt-6 xl:hidden">
-              <CartSummaryPanel inline />
+              <div className="mt-6 xl:hidden">
+                <CartSummaryPanel inline />
+              </div>
             </div>
           </div>
 

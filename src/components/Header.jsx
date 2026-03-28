@@ -163,7 +163,7 @@ export default function Header() {
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-ink-200/70 bg-white/95 backdrop-blur-md shadow-header">
-        <div className="mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+        <div className="mx-auto flex h-[var(--site-header-height)] max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
           <Link href="/" className="group flex min-w-0 items-center gap-2 sm:gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl shrink-0 ring-1 ring-black/[0.04]">
               <Image
