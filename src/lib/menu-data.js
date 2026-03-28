@@ -58,10 +58,10 @@ export const menuData = {
 };
 
 export const categories = [
-  { key: 'all', label: 'All' },
-  { key: 'mainPackages', label: 'Packages' },
-  { key: 'promotions', label: 'Promos' },
-  { key: 'extras', label: 'Extras & Drinks' },
+  { key: 'all', label: 'All', shortLabel: 'All' },
+  { key: 'mainPackages', label: 'Packages', shortLabel: 'Packages' },
+  { key: 'promotions', label: 'Promos', shortLabel: 'Promos' },
+  { key: 'extras', label: 'Extras & Drinks', shortLabel: 'Extras' },
 ];
 
 export function getAllItems() {
