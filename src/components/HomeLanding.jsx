@@ -43,8 +43,8 @@ export default function HomeLanding() {
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <section className="overflow-hidden rounded-[28px] bg-[#faf9f7] shadow-[0_24px_90px_rgba(17,24,39,0.12)] ring-1 ring-black/[0.04] sm:rounded-[36px]">
           <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_45%]">
-            <div className="px-5 py-7 sm:px-8 sm:py-10 lg:px-10 lg:py-12">
-              <div className="inline-flex max-w-full items-center gap-3 rounded-full border border-ink-200/80 bg-[#f4f0eb] px-3 py-2 text-xs font-medium text-ink-700 sm:text-sm">
+            <div className="min-w-0 px-5 py-7 sm:px-8 sm:py-10 lg:px-10 lg:py-12">
+              <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-full border border-ink-200/80 bg-[#f4f0eb] px-3 py-2 text-center text-xs font-medium text-ink-700 sm:justify-start sm:gap-3 sm:text-left sm:text-sm">
                 <span className="relative h-8 w-8 overflow-hidden rounded-full bg-white ring-1 ring-black/[0.05]">
                   <Image
                     src="/images/komis.png"
@@ -55,7 +55,7 @@ export default function HomeLanding() {
                     priority
                   />
                 </span>
-                Fresh kenkey, grilled proteins, and sauces
+                <span>Fresh kenkey, grilled proteins, and sauces</span>
               </div>
 
               <h1 className="mt-7 max-w-xl text-[2.65rem] font-extrabold leading-[0.96] tracking-[-0.04em] text-[#1a1a2e] sm:text-[3.6rem] sm:leading-[0.98] lg:text-[4rem]">

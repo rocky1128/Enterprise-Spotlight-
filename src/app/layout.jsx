@@ -27,12 +27,12 @@ export default function RootLayout({ children }) {
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
-      <body className="min-h-screen flex flex-col">
+      <body className="min-h-screen flex flex-col overflow-x-hidden">
         <AuthProvider>
           <CartProvider>
             <ToastProvider>
               <Header />
-              <main className="flex-1 pb-20 md:pb-0">
+              <main className="flex-1 overflow-x-hidden pb-20 md:pb-0">
                 {children}
               </main>
               <Footer />
