@@ -92,7 +92,9 @@ export default function MenuCard({ item }) {
       <div className="flex flex-1 flex-col p-2.5 sm:p-3">
         <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink-900 sm:text-sm">{item.name}</h3>
         {item.description && (
-          <p className="mt-1 hidden line-clamp-2 text-2xs leading-relaxed text-ink-500 sm:block">{item.description}</p>
+          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-ink-500 sm:text-2xs">
+            {item.description}
+          </p>
         )}
 
         <div className="mt-auto pt-2.5 sm:pt-3">
