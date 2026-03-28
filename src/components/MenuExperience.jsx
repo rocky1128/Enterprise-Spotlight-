@@ -143,10 +143,10 @@ export default function MenuExperience({ mode = 'menu' }) {
 
   return (
     <div className="overflow-x-hidden bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] pb-6">
-      <div className="mx-auto max-w-6xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
+      <div className="mx-auto max-w-6xl px-3 pb-24 pt-2 sm:px-6 sm:pt-6">
         <div className={`grid items-start gap-6 ${hasDesktopCart ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : 'xl:grid-cols-1'}`}>
           <div className="min-w-0">
-            <div ref={menuSectionRef} className="sticky top-[72px] z-40 space-y-3 overflow-hidden rounded-[24px] border border-ink-200/70 bg-white/95 px-3 py-3 shadow-[0_14px_30px_rgba(15,23,42,0.08)] backdrop-blur-md">
+            <div ref={menuSectionRef} className="z-40 space-y-3 overflow-hidden rounded-[24px] border border-ink-200/70 bg-white px-3 py-3 shadow-[0_14px_30px_rgba(15,23,42,0.08)] md:sticky md:top-[72px] md:bg-white/95 md:backdrop-blur-md">
               <SearchBar
                 value={search}
                 onChange={setSearch}
