@@ -4,7 +4,7 @@ import { categories } from '../lib/menu-data';
 
 export default function CategoryFilter({ active, onChange }) {
   return (
-    <div className="flex gap-2 overflow-x-auto scrollbar-hide py-1 px-4 md:px-0">
+    <div className="flex gap-2 overflow-x-auto py-1 scrollbar-hide">
       {categories.map(cat => (
         <button
           key={cat.key}

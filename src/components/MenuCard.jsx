@@ -30,7 +30,7 @@ export default function MenuCard({ item }) {
   };
 
   return (
-    <div className="card-hover group flex flex-col h-full">
+    <div className="card-hover group flex h-full min-w-0 flex-col">
       {/* Image */}
       <div className="relative aspect-[1/1.02] bg-surface-100 overflow-hidden sm:aspect-[16/10]">
         {showImage ? (
@@ -86,7 +86,7 @@ export default function MenuCard({ item }) {
       </div>
 
       {/* Content */}
-      <div className="flex flex-1 flex-col p-3 sm:p-3">
+      <div className="flex flex-1 flex-col p-2.5 sm:p-3">
         <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink-900 sm:text-sm">{item.name}</h3>
         {item.description && (
           <p className="mt-1 hidden line-clamp-2 text-2xs leading-relaxed text-ink-500 sm:block">{item.description}</p>
@@ -98,7 +98,7 @@ export default function MenuCard({ item }) {
               <button
                 onClick={handleAdd}
                 aria-label={`Add ${item.name} to cart`}
-                className={`flex h-10 w-full items-center justify-center rounded-xl text-base font-semibold transition-all duration-200 sm:hidden ${
+                className={`flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-all duration-200 sm:hidden ${
                   isAdding
                     ? 'bg-brand-500 text-white scale-[0.97]'
                     : 'bg-surface-100 text-ink-900 hover:bg-surface-200 active:scale-[0.97] ring-1 ring-ink-200/50'
@@ -108,7 +108,12 @@ export default function MenuCard({ item }) {
                   <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
                   </svg>
-                ) : '+'}
+                ) : (
+                  <>
+                    <span>Add</span>
+                    <span className="text-base leading-none">+</span>
+                  </>
+                )}
               </button>
               <button
                 onClick={handleAdd}
