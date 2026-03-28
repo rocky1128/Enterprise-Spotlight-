@@ -32,13 +32,13 @@ export default function MenuCard({ item }) {
   return (
     <div className="card-hover group flex flex-col h-full">
       {/* Image */}
-      <div className="relative aspect-square bg-surface-100 overflow-hidden sm:aspect-[16/10]">
+      <div className="relative aspect-[1/1.02] bg-surface-100 overflow-hidden sm:aspect-[16/10]">
         {showImage ? (
           <Image
             src={item.image}
             alt={item.name}
             fill
-            sizes="(max-width: 640px) 33vw, (max-width: 1200px) 25vw, 33vw"
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1200px) 25vw, 33vw"
             className="object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out"
             onError={() => setImageError(true)}
             draggable={false}
@@ -86,19 +86,19 @@ export default function MenuCard({ item }) {
       </div>
 
       {/* Content */}
-      <div className="flex flex-1 flex-col p-2.5 sm:p-3">
-        <h3 className="line-clamp-2 text-xs font-semibold leading-snug text-ink-900 sm:text-sm">{item.name}</h3>
+      <div className="flex flex-1 flex-col p-3 sm:p-3">
+        <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink-900 sm:text-sm">{item.name}</h3>
         {item.description && (
           <p className="mt-1 hidden line-clamp-2 text-2xs leading-relaxed text-ink-500 sm:block">{item.description}</p>
         )}
 
-        <div className="mt-auto pt-2 sm:pt-3">
+        <div className="mt-auto pt-2.5 sm:pt-3">
           {quantity === 0 ? (
             <>
               <button
                 onClick={handleAdd}
                 aria-label={`Add ${item.name} to cart`}
-                className={`flex h-9 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all duration-200 sm:hidden ${
+                className={`flex h-10 w-full items-center justify-center rounded-xl text-base font-semibold transition-all duration-200 sm:hidden ${
                   isAdding
                     ? 'bg-brand-500 text-white scale-[0.97]'
                     : 'bg-surface-100 text-ink-900 hover:bg-surface-200 active:scale-[0.97] ring-1 ring-ink-200/50'

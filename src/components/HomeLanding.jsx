@@ -41,10 +41,10 @@ export default function HomeLanding() {
     <div className="bg-[#faf9f7]">
       <StoreStatusBar />
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <section className="overflow-hidden rounded-[36px] bg-[#faf9f7] shadow-[0_24px_90px_rgba(17,24,39,0.12)] ring-1 ring-black/[0.04]">
+        <section className="overflow-hidden rounded-[28px] bg-[#faf9f7] shadow-[0_24px_90px_rgba(17,24,39,0.12)] ring-1 ring-black/[0.04] sm:rounded-[36px]">
           <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_45%]">
-            <div className="px-6 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12">
-              <div className="inline-flex items-center gap-3 rounded-full border border-ink-200/80 bg-[#f4f0eb] px-3 py-2 text-sm font-medium text-ink-700">
+            <div className="px-5 py-7 sm:px-8 sm:py-10 lg:px-10 lg:py-12">
+              <div className="inline-flex max-w-full items-center gap-3 rounded-full border border-ink-200/80 bg-[#f4f0eb] px-3 py-2 text-xs font-medium text-ink-700 sm:text-sm">
                 <span className="relative h-8 w-8 overflow-hidden rounded-full bg-white ring-1 ring-black/[0.05]">
                   <Image
                     src="/images/komis.png"
@@ -58,18 +58,18 @@ export default function HomeLanding() {
                 Fresh kenkey, grilled proteins, and sauces
               </div>
 
-              <h1 className="mt-8 max-w-xl text-[3rem] font-extrabold tracking-[-0.04em] text-[#1a1a2e] sm:text-[3.6rem] sm:leading-[0.98] lg:text-[4rem]">
+              <h1 className="mt-7 max-w-xl text-[2.65rem] font-extrabold leading-[0.96] tracking-[-0.04em] text-[#1a1a2e] sm:text-[3.6rem] sm:leading-[0.98] lg:text-[4rem]">
                 Order your
                 <span className="block font-medium text-[#1a1a2e]">favourite kenkey</span>
               </h1>
 
-              <p className="mt-5 max-w-lg text-[15px] leading-7 text-[#6b7280]">
+              <p className="mt-4 max-w-lg text-sm leading-6 text-[#6b7280] sm:text-[15px] sm:leading-7">
                 Order in minutes and enjoy your kenkey fresh and hot.
               </p>
 
-              <p className="mt-6 text-[15px] font-medium text-[#1f2937]">
+              <p className="mt-5 text-sm font-medium text-[#1f2937] sm:text-[15px]">
                 Starting from <span className="font-semibold text-[#1a1a2e]">{formatPrice(39)}</span>
-                <span className="mx-3 text-[#9ca3af]">&middot;</span>
+                <span className="mx-2.5 text-[#9ca3af] sm:mx-3">&middot;</span>
                 <span className="text-[#6b7280]">Pickup &amp; Delivery</span>
               </p>
 
@@ -87,21 +87,21 @@ export default function HomeLanding() {
             </div>
 
             <div className="px-4 pb-4 sm:px-6 sm:pb-6 lg:px-0 lg:pb-0">
-              <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden rounded-[28px] bg-[#12121a] px-6 py-8 sm:min-h-[340px] lg:min-h-[560px] lg:rounded-l-[160px] lg:rounded-r-[0] lg:px-10">
+              <div className="relative flex min-h-[320px] items-start justify-center overflow-hidden rounded-[26px] bg-[#12121a] px-5 pb-5 pt-8 sm:min-h-[340px] sm:px-6 sm:pt-8 lg:min-h-[560px] lg:items-center lg:rounded-l-[160px] lg:rounded-r-[0] lg:px-10 lg:pb-8 lg:pt-8">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(255,255,255,0.06),transparent_34%),radial-gradient(circle_at_78%_18%,rgba(217,48,37,0.2),transparent_28%)]" />
 
-                <div className="relative h-[220px] w-[220px] rounded-full border-[6px] border-white bg-white shadow-[0_28px_70px_rgba(0,0,0,0.38)] sm:h-[280px] sm:w-[280px] lg:h-[340px] lg:w-[340px]">
+                <div className="relative mt-5 h-[190px] w-[190px] rounded-full border-[6px] border-white bg-white shadow-[0_28px_70px_rgba(0,0,0,0.38)] sm:mt-4 sm:h-[280px] sm:w-[280px] lg:mt-0 lg:h-[340px] lg:w-[340px]">
                   <Image
                     src={heroItem.image}
                     alt={heroItem.name}
                     fill
-                    sizes="(max-width: 640px) 220px, (max-width: 1024px) 280px, 340px"
+                    sizes="(max-width: 640px) 190px, (max-width: 1024px) 280px, 340px"
                     className="rounded-full object-cover"
                     priority
                   />
                 </div>
 
-                <div className="absolute right-4 top-4 w-[190px] rounded-2xl bg-white p-4 text-[#1a1a2e] shadow-[0_18px_40px_rgba(0,0,0,0.22)] sm:right-6 sm:top-6 sm:w-[210px] lg:right-10 lg:top-10">
+                <div className="absolute bottom-4 left-4 right-4 rounded-2xl bg-white p-4 text-[#1a1a2e] shadow-[0_18px_40px_rgba(0,0,0,0.22)] sm:right-6 sm:top-6 sm:left-auto sm:bottom-auto sm:w-[210px] lg:right-10 lg:top-10">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{heroItem.name}</p>
@@ -134,7 +134,7 @@ export default function HomeLanding() {
         <section className="mt-8">
           <div className="flex flex-col divide-y divide-ink-200 md:flex-row md:divide-x md:divide-y-0">
             {valueProps.map((item) => (
-              <div key={item.title} className="flex flex-1 items-start gap-4 py-5 md:px-5 md:py-0 first:md:pl-0 last:md:pr-0">
+              <div key={item.title} className="flex flex-1 items-start gap-4 py-4 md:px-5 md:py-0 first:md:pl-0 last:md:pr-0">
                 <div className="shrink-0">{item.icon}</div>
                 <div>
                   <p className="text-sm font-semibold text-[#1a1a2e]">{item.title}</p>
