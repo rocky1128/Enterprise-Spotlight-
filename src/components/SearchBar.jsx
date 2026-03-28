@@ -7,9 +7,9 @@ export default function SearchBar({
   autoFocus = false,
 }) {
   return (
-    <div className="relative px-4 md:px-0">
+    <div className="relative">
       <svg
-        className="absolute left-7 md:left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-400 pointer-events-none"
+        className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400 pointer-events-none"
         fill="none"
         viewBox="0 0 24 24"
         strokeWidth={2}
@@ -29,7 +29,7 @@ export default function SearchBar({
       {value && (
         <button
           onClick={() => onChange('')}
-          className="absolute right-7 md:right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-ink-200 flex items-center justify-center hover:bg-ink-300 transition-colors"
+          className="absolute right-3.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ink-200 transition-colors hover:bg-ink-300"
           aria-label="Clear search"
         >
           <svg className="w-3 h-3 text-ink-600" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
