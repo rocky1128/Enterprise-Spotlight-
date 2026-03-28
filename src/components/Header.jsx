@@ -163,8 +163,8 @@ export default function Header() {
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-ink-200/70 bg-white/95 backdrop-blur-md shadow-header">
-        <div className="mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5 group">
+        <div className="mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+          <Link href="/" className="group flex min-w-0 items-center gap-2 sm:gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl shrink-0 ring-1 ring-black/[0.04]">
               <Image
                 src="/images/komis.png"
@@ -175,7 +175,7 @@ export default function Header() {
                 priority
               />
             </div>
-            <span className="text-md font-bold tracking-tight text-ink-900 transition-colors group-hover:text-brand-600">
+            <span className="max-w-[118px] truncate text-sm font-bold tracking-tight text-ink-900 transition-colors group-hover:text-brand-600 sm:max-w-none sm:text-md">
               Komis Kenkey
             </span>
           </Link>
@@ -204,7 +204,7 @@ export default function Header() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <div ref={locationMenuRef} className="relative">
               <button
                 type="button"
@@ -216,7 +216,7 @@ export default function Header() {
 
                   setIsLocationMenuOpen((current) => !current);
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-full border border-ink-200 bg-[#f6f4f1] px-3 text-[13px] font-medium text-ink-700 transition-colors hover:bg-[#efebe6]"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-ink-200 bg-[#f6f4f1] px-2.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-[#efebe6] sm:px-3"
                 aria-label="Update delivery location"
               >
                 <svg className="h-4 w-4 shrink-0 text-[#D93025]" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -295,7 +295,7 @@ export default function Header() {
             ) : (
               <Link
                 href="/auth/login"
-                className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-ink-900 shadow-btn ring-1 ring-black/[0.04] transition-colors hover:bg-surface-50"
+                className="rounded-xl bg-white px-3 py-2 text-xs font-semibold text-ink-900 shadow-btn ring-1 ring-black/[0.04] transition-colors hover:bg-surface-50 sm:px-4 sm:text-sm"
               >
                 Log in
               </Link>
