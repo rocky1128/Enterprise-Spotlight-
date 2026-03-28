@@ -45,8 +45,8 @@ export default function MenuCard({ item }) {
             draggable={false}
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-start justify-end bg-gradient-to-br from-brand-50 via-white to-brand-100/60 p-2.5 sm:p-4">
-            <div className="flex h-16 w-full items-center justify-center rounded-2xl bg-white/80 shadow-card sm:h-24">
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-50 via-white to-brand-100/60 p-4">
+            <div className="flex h-20 w-full max-w-[180px] items-center justify-center rounded-2xl bg-white/80 shadow-card sm:h-24">
               <div className="relative h-10 w-16 sm:h-12 sm:w-20">
                 <Image
                   src="/images/komis.png"
@@ -57,10 +57,6 @@ export default function MenuCard({ item }) {
                 />
               </div>
             </div>
-            <p className="mt-2 section-label text-[9px] sm:mt-2.5 sm:text-[10px]">
-              {item.category === 'promotions' ? 'Featured promo' : item.category === 'extras' ? 'Extra item' : 'Fresh package'}
-            </p>
-            <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-ink-900 sm:text-sm">{item.name}</p>
           </div>
         )}
 
