@@ -11,8 +11,11 @@ export const metadata = {
   description: "Order delicious kenkey and grilled proteins from Komis Kenkey. Fast delivery in Accra, easy mobile money payment.",
   keywords: 'kenkey, grilled chicken, fish, Ghana food delivery, Accra restaurant, mobile money, MoMo',
   icons: {
-    icon: '/images/komis.png',
-    shortcut: '/images/komis.png',
+    icon: [
+      { url: '/favicon-komis.png', type: 'image/png' },
+      { url: '/images/komis.png', type: 'image/png' },
+    ],
+    shortcut: '/favicon-komis.png',
     apple: '/images/komis.png',
   },
   openGraph: {
@@ -29,8 +32,8 @@ export default function RootLayout({ children }) {
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#FFFFFF" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <link rel="icon" href="/images/komis.png" type="image/png" />
-        <link rel="shortcut icon" href="/images/komis.png" type="image/png" />
+        <link rel="icon" href="/favicon-komis.png" type="image/png" />
+        <link rel="shortcut icon" href="/favicon-komis.png" type="image/png" />
         <link rel="apple-touch-icon" href="/images/komis.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
