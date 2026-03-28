@@ -1,9 +1,9 @@
 // Menu data synced with POS system
 
 const PLACEHOLDER_IMAGES = {
-  package: '/images/komis.png',
-  promo: '/images/komis.png',
-  extra: '/images/komis.png',
+  package: '/images/placeholders/package.svg',
+  promo: '/images/placeholders/promo.svg',
+  extra: '/images/placeholders/extra.svg',
 };
 
 export const menuData = {
