@@ -109,6 +109,7 @@ function createMarkerElement(color, borderColor) {
 function buildAtlasStyle(basemaps) {
   const atlasBaseUrl = getAtlasProxyBaseUrl();
   const tileset = getAtlasTileset();
+  const tileJsonUrl = `${atlasBaseUrl}/tiles/${tileset}/tilejson.json`;
 
   return {
     version: 8,
@@ -117,7 +118,26 @@ function buildAtlasStyle(basemaps) {
     sources: {
       atlas: {
         type: 'vector',
-        url: `${atlasBaseUrl}/tiles/${tileset}/tilejson.json`,
+        url: tileJsonUrl,
+      },
+    },
+    layers: basemaps.layersWithConfig({
+      theme: 'light',
+      dataSource: 'atlas',
+    }),
+  };
+}
+
+function buildFallbackStyle(basemaps) {
+  return {
+    version: 8,
+    glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
+    sprite: 'https://protomaps.github.io/basemaps-assets/sprites/v4/light',
+    sources: {
+      atlas: {
+        type: 'vector',
+        tiles: ['https://api.protomaps.com/tiles/v4/{z}/{x}/{y}.mvt?key=1003456ee2f06b36'],
+        maxzoom: 15,
       },
     },
     layers: basemaps.layersWithConfig({
@@ -178,8 +198,46 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
   const [selectedAddress, setSelectedAddress] = useState(initialLocation?.fullAddress || initialLocation?.label || '');
   const [routeMeta, setRouteMeta] = useState(null);
   const [isResolving, setIsResolving] = useState(false);
+  const [isLocatingOnMap, setIsLocatingOnMap] = useState(false);
   const [mapError, setMapError] = useState('');
   const centerPoint = toLatLng(initialLocation) || toLatLng(restaurantLocation) || DEFAULT_CENTER;
+
+  const handleLocateOnMap = () => {
+    if (!navigator.geolocation || !mapRef.current) return;
+    setIsLocatingOnMap(true);
+    setMapError('');
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const point = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        };
+        setIsLocatingOnMap(false);
+
+        if (mapRef.current) {
+          mapRef.current.flyTo({
+            center: [point.longitude, point.latitude],
+            zoom: 16,
+            duration: 1200,
+          });
+
+          // Simulate a click at this point to trigger pin drop + reverse geocode
+          const fakeEvent = { lngLat: { lat: point.latitude, lng: point.longitude } };
+          mapRef.current.fire('click', fakeEvent);
+        }
+      },
+      (error) => {
+        setIsLocatingOnMap(false);
+        if (error.code === 1) {
+          setMapError('Location access denied. Please allow location permissions and try again.');
+        } else {
+          setMapError('Could not detect your current location. Try pinning manually.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -190,11 +248,29 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           return;
         }
 
+        let mapStyle;
+        try {
+          mapStyle = buildAtlasStyle(basemaps);
+        } catch {
+          mapStyle = buildFallbackStyle(basemaps);
+        }
+
         const map = new maplibregl.Map({
           container: mapContainerRef.current,
-          style: buildAtlasStyle(basemaps),
+          style: mapStyle,
           center: [centerPoint.longitude, centerPoint.latitude],
           zoom: 14,
+        });
+
+        map.on('error', (e) => {
+          // If tile loading fails, try fallback style
+          if (e.error && e.error.status === 0 || (e.error && e.error.message && e.error.message.includes('Failed to fetch'))) {
+            try {
+              map.setStyle(buildFallbackStyle(basemaps));
+            } catch {
+              // Ignore if fallback also fails
+            }
+          }
         });
 
         map.addControl(new maplibregl.NavigationControl(), 'top-right');
@@ -336,7 +412,29 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           </button>
         </div>
 
-        <div ref={mapContainerRef} className="h-[360px] w-full bg-surface-100" />
+        <div className="relative">
+          <div ref={mapContainerRef} className="h-[360px] w-full bg-surface-100" />
+          <button
+            type="button"
+            onClick={handleLocateOnMap}
+            disabled={isLocatingOnMap}
+            className="absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-ink-700 shadow-card border border-ink-200/60 transition-colors hover:bg-surface-50 disabled:opacity-60"
+          >
+            {isLocatingOnMap ? (
+              <>
+                <div className="w-4 h-4 spinner border-2 border-ink-300 border-t-ink-700" />
+                Locating...
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 2v3m0 14v3M2 12h3m14 0h3" />
+                </svg>
+                My location
+              </>
+            )}
+          </button>
+        </div>
 
         <div className="px-5 py-4 space-y-3">
           <div className="rounded-xl bg-brand-50/50 border border-brand-200/40 p-4">

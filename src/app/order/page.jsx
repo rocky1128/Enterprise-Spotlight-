@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getOrderById, confirmOrderPayment } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
+import { normalizeOrder } from '../../lib/order-status';
 import { initiatePayment, generateReference } from '../../lib/paystack';
+import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
@@ -129,10 +131,37 @@ function OrderContent() {
     window.addEventListener('focus', fetchOrder);
     document.addEventListener('visibilitychange', handleVisibilityRefresh);
 
+    // Subscribe to real-time updates from Supabase for near-instant status sync
+    let realtimeChannel = null;
+    try {
+      realtimeChannel = supabase
+        .channel(`order-${orderId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'orders',
+            filter: `id=eq.${orderId}`,
+          },
+          (payload) => {
+            if (payload.new) {
+              setOrder(normalizeOrder(payload.new));
+            }
+          },
+        )
+        .subscribe();
+    } catch {
+      // Real-time is optional — polling is the primary mechanism
+    }
+
     return () => {
       clearInterval(interval);
       window.removeEventListener('focus', fetchOrder);
       document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+      if (realtimeChannel) {
+        supabase.removeChannel(realtimeChannel);
+      }
     };
   }, [orderId, accessToken, guestPhone]);
 

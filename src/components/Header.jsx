@@ -209,6 +209,9 @@ export default function Header() {
               <button
                 type="button"
                 onClick={() => {
+                  setLocationError('');
+                  setLocationStatus('');
+
                   if (window.innerWidth < 768) {
                     setIsLocationSheetOpen(true);
                     return;
@@ -230,7 +233,10 @@ export default function Header() {
               </button>
 
               {isLocationMenuOpen && (
-                <div className="absolute right-0 top-12 z-[60] w-[240px] rounded-2xl border border-ink-200 bg-white p-3 shadow-float">
+                <div
+                  className="fixed right-4 z-[9999] w-[280px] rounded-2xl border border-ink-200 bg-white p-4 shadow-float sm:absolute sm:right-0 sm:w-[260px]"
+                  style={{ top: locationMenuRef.current ? locationMenuRef.current.getBoundingClientRect().bottom + 8 + 'px' : '68px' }}
+                >
                   <p className="px-1 text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Delivery location</p>
                   <p className="mt-2 truncate px-1 text-sm font-semibold text-ink-900">{locationLabel}</p>
                   <div className="mt-3 space-y-2">
@@ -238,7 +244,7 @@ export default function Header() {
                       type="button"
                       onClick={handleUseCurrentLocation}
                       disabled={isLocating}
-                      className="flex w-full items-center justify-between rounded-xl bg-brand-500 px-3 py-2.5 text-left text-sm font-semibold text-white disabled:opacity-60"
+                      className="flex w-full items-center justify-between rounded-xl bg-brand-500 px-3 py-3 text-left text-sm font-semibold text-white disabled:opacity-60 transition-colors hover:bg-brand-600"
                     >
                       <span>{isLocating ? 'Locating...' : 'Use my current location'}</span>
                       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -248,12 +254,25 @@ export default function Header() {
                     <button
                       type="button"
                       onClick={handleOpenMapPicker}
-                      className="flex w-full items-center justify-between rounded-xl border border-ink-200 px-3 py-2.5 text-left text-sm font-semibold text-ink-800"
+                      className="flex w-full items-center justify-between rounded-xl border border-ink-200 px-3 py-3 text-left text-sm font-semibold text-ink-800 transition-colors hover:bg-surface-50"
                     >
                       <span>Pin on map</span>
                       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsLocationMenuOpen(false);
+                        window.location.href = '/checkout';
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl border border-ink-200 px-3 py-3 text-left text-sm font-semibold text-ink-800 transition-colors hover:bg-surface-50"
+                    >
+                      <span>Search address</span>
+                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
                       </svg>
                     </button>
                   </div>

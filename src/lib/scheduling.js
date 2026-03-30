@@ -1,4 +1,4 @@
-const OPEN_HOUR = 9;
+const OPEN_HOUR = 10;
 const CLOSE_HOUR = 17;
 const SLOT_INTERVAL_MINUTES = 30;
 const MIN_LEAD_MINUTES = 45;

@@ -82,7 +82,7 @@ export default function Footer() {
             <div className="space-y-2.5 text-sm">
               <div className="flex justify-between items-center py-2 border-b border-white/[0.06]">
                 <span className="text-ink-400">Monday - Saturday</span>
-                <span className="text-white/90 font-medium text-sm">9 AM - 5 PM</span>
+                <span className="text-white/90 font-medium text-sm">10 AM - 5 PM</span>
               </div>
               <div className="flex justify-between items-center py-2">
                 <span className="text-ink-400">Sunday</span>

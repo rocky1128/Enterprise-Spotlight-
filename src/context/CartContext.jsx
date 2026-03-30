@@ -24,6 +24,17 @@ const defaultCustomerInfo = {
   notes: '',
 };
 
+const PACKAGING_OPTIONS = [
+  { key: 'rubber', label: 'Rubber Bag', unitPrice: 0 },
+  { key: 'paper', label: 'Paper Bag', unitPrice: 5 },
+];
+
+const defaultPackaging = {
+  type: 'rubber',
+  applyTo: 'all',
+  quantity: 0,
+};
+
 const defaultSchedule = {
   type: 'asap',
   slot: '',
@@ -46,6 +57,7 @@ export function CartProvider({ children }) {
   const [deliveryRoute, setDeliveryRoute] = useState(null);
   const [isResolvingDeliveryQuote, setIsResolvingDeliveryQuote] = useState(false);
   const [schedule, setSchedule] = useState(defaultSchedule);
+  const [packaging, setPackagingState] = useState(defaultPackaging);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -65,11 +77,13 @@ export function CartProvider({ children }) {
         setCustomerInfo(parsedCheckout.customerInfo || defaultCustomerInfo);
         setSelectedAddressId(parsedCheckout.selectedAddressId || null);
         setSchedule(parsedCheckout.schedule || defaultSchedule);
+        setPackagingState(parsedCheckout.packaging || defaultPackaging);
       } else {
         setOrderType('delivery');
         setCustomerInfo(defaultCustomerInfo);
         setSelectedAddressId(null);
         setSchedule(defaultSchedule);
+        setPackagingState(defaultPackaging);
       }
 
       if (savedPreferences) {
@@ -94,6 +108,7 @@ export function CartProvider({ children }) {
       setSavedAddresses([]);
       setDetectedLocation(defaultDetectedLocation);
       setSchedule(defaultSchedule);
+      setPackagingState(defaultPackaging);
     } finally {
       setHydrated(true);
     }
@@ -183,8 +198,9 @@ export function CartProvider({ children }) {
       customerInfo,
       selectedAddressId,
       schedule,
+      packaging,
     }));
-  }, [hydrated, orderType, customerInfo, selectedAddressId, schedule, userId]);
+  }, [hydrated, orderType, customerInfo, selectedAddressId, schedule, packaging, userId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -380,6 +396,13 @@ export function CartProvider({ children }) {
     setDetectedLocationState(defaultDetectedLocation);
   }, []);
 
+  const setPackaging = useCallback((update) => {
+    setPackagingState((current) => {
+      const next = typeof update === 'function' ? update(current) : { ...current, ...update };
+      return next;
+    });
+  }, []);
+
   const selectedAddress = savedAddresses.find((address) => address.id === selectedAddressId) || null;
   const customerLocation = customerInfo.latitude && customerInfo.longitude
     ? { latitude: customerInfo.latitude, longitude: customerInfo.longitude }
@@ -402,7 +425,12 @@ export function CartProvider({ children }) {
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const deliveryFee = deliveryQuote.fee;
-  const total = subtotal + deliveryFee;
+  const packagingOption = PACKAGING_OPTIONS.find((opt) => opt.key === packaging.type) || PACKAGING_OPTIONS[0];
+  const packagingQuantity = packaging.type === 'paper'
+    ? (packaging.applyTo === 'all' ? totalItems : Math.max(0, Math.min(packaging.quantity || 0, totalItems)))
+    : 0;
+  const packagingCost = packagingQuantity * packagingOption.unitPrice;
+  const total = subtotal + deliveryFee + packagingCost;
 
   return (
     <CartContext.Provider value={{
@@ -438,6 +466,11 @@ export function CartProvider({ children }) {
       deliveryZone,
       schedule,
       setSchedule,
+      packaging,
+      setPackaging,
+      packagingCost,
+      packagingQuantity,
+      packagingOptions: PACKAGING_OPTIONS,
       favoriteItems,
       toggleFavorite,
       savedMeals,

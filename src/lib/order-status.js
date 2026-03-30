@@ -26,6 +26,11 @@ const STATUS_ALIASES = {
     'ready_for_delivery',
     'ready_to_pickup',
     'ready_to_collect',
+    'done',
+    'cooked',
+    'food_ready',
+    'awaiting_pickup',
+    'awaiting_delivery',
   ],
   picked_up: [
     'picked_up',
@@ -39,6 +44,8 @@ const STATUS_ALIASES = {
     'delivered',
     'delivery_complete',
     'completed_delivery',
+    'dispatched_confirmed',
+    'rider_delivered',
   ],
 };
 

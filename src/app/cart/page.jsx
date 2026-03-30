@@ -18,6 +18,8 @@ export default function CartPage() {
     deliveryFee,
     orderType,
     deliveryZone,
+    packagingCost,
+    packagingQuantity,
   } = useCart();
   const { showToast } = useToast();
 
@@ -119,6 +121,13 @@ export default function CartPage() {
               <span className="font-semibold text-ink-900">
                 {deliveryZone.source === 'pending' ? 'Pending' : formatPrice(deliveryFee)}
               </span>
+            </div>
+          )}
+
+          {packagingCost > 0 && (
+            <div className="flex items-center justify-between">
+              <span className="text-ink-500">Packaging ({packagingQuantity} paper bag{packagingQuantity !== 1 ? 's' : ''})</span>
+              <span className="font-semibold text-ink-900">{formatPrice(packagingCost)}</span>
             </div>
           )}
 

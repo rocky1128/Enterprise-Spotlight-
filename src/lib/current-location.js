@@ -81,11 +81,17 @@ export function detectBestCurrentPosition(options = {}) {
           finish(position);
         }
       },
-      (error) => fail(error),
+      (error) => {
+        // Only fail immediately on permission denied; for timeouts, let the
+        // wrapper timeout handle it since watchPosition may fire again.
+        if (error.code === 1) {
+          fail(error);
+        }
+      },
       {
         enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
+        timeout: timeoutMs,
+        maximumAge: 5000,
       },
     );
 
