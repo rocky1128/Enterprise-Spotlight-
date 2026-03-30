@@ -27,9 +27,28 @@ export default function TrackPage() {
   useRoutePrefetch(['/menu', '/cart', '/profile', '/order']);
 
   useEffect(() => {
-    if (!isAuthenticated || !accessToken) return;
+    if (!isAuthenticated || !accessToken) return undefined;
 
     handleAutoLoad();
+
+    // Auto-refresh every 10 seconds so status changes from POS are reflected
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        handleAutoLoad();
+      }
+    }, 10000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleAutoLoad();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [isAuthenticated, accessToken]);
 
   const handleAutoLoad = async () => {

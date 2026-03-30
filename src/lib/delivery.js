@@ -2,46 +2,51 @@ export const DELIVERY_ZONES = [
   {
     id: 'east-legon',
     name: 'East Legon',
-    fee: 8,
+    fee: 15,
     eta: '25-35 min',
     keywords: ['east legon', 'american house', 'shiashie', 'adjiringanor'],
   },
   {
     id: 'airport-osu',
     name: 'Airport / Osu',
-    fee: 10,
+    fee: 20,
     eta: '30-40 min',
     keywords: ['airport', 'osu', 'labone', 'cantonments', 'ridge'],
   },
   {
     id: 'madina-adenta',
     name: 'Madina / Adenta',
-    fee: 12,
+    fee: 25,
     eta: '35-50 min',
     keywords: ['madina', 'adenta', 'upsa', 'atomic', 'legon', 'okponglo'],
   },
   {
     id: 'spintex-tema-station',
     name: 'Spintex / Tema Station',
-    fee: 14,
+    fee: 30,
     eta: '40-55 min',
     keywords: ['spintex', 'tema station', 'teshie', 'nungua'],
   },
   {
     id: 'greater-accra',
     name: 'Greater Accra',
-    fee: 15,
+    fee: 35,
     eta: '45-60 min',
     keywords: [],
   },
 ];
 
+// Base fee of GHS 10 + GHS 2.50 per km, capped by band
+export const DELIVERY_BASE_FEE = 10;
+export const DELIVERY_PER_KM_RATE = 2.5;
+
 export const DELIVERY_DISTANCE_BANDS = [
-  { maxKm: 3, fee: 8, eta: '25-35 min' },
-  { maxKm: 6, fee: 10, eta: '30-40 min' },
-  { maxKm: 9, fee: 12, eta: '35-50 min' },
-  { maxKm: 12, fee: 14, eta: '40-55 min' },
-  { maxKm: Number.POSITIVE_INFINITY, fee: 15, eta: '45-60 min' },
+  { maxKm: 3, fee: 15, eta: '25-35 min' },
+  { maxKm: 6, fee: 20, eta: '30-40 min' },
+  { maxKm: 9, fee: 25, eta: '35-50 min' },
+  { maxKm: 12, fee: 30, eta: '40-55 min' },
+  { maxKm: 18, fee: 35, eta: '45-60 min' },
+  { maxKm: Number.POSITIVE_INFINITY, fee: 40, eta: '50-70 min' },
 ];
 
 const DEFAULT_ZONE = DELIVERY_ZONES[DELIVERY_ZONES.length - 1];
@@ -144,8 +149,17 @@ export function buildDeliveryQuoteFromDistance(distanceKm, options = {}) {
   const method = options.method || 'straight_line';
   const isRouteQuote = method === 'route';
 
+  // For route-based quotes use precise per-km calculation, clamped to band range
+  let fee;
+  if (isRouteQuote) {
+    const calculatedFee = Math.round(DELIVERY_BASE_FEE + (distanceKm * DELIVERY_PER_KM_RATE));
+    fee = Math.max(DELIVERY_DISTANCE_BANDS[0].fee, Math.min(calculatedFee, band.fee));
+  } else {
+    fee = band.fee;
+  }
+
   return {
-    fee: band.fee,
+    fee,
     eta: buildEtaWindow(durationMinutes, band.eta),
     label: isRouteQuote ? `${distanceKm.toFixed(1)} km route` : `${distanceKm.toFixed(1)} km away`,
     distanceKm,
@@ -182,10 +196,12 @@ export function getDeliveryQuote({ orderType, address, customerLocation, restaur
     return createPickupQuote();
   }
 
-  const distanceKm = calculateDistanceKm(restaurantLocation, customerLocation);
+  const straightLineKm = calculateDistanceKm(restaurantLocation, customerLocation);
 
-  if (distanceKm !== null) {
-    return buildDeliveryQuoteFromDistance(distanceKm);
+  if (straightLineKm !== null) {
+    // Apply 1.3x road-distance adjustment factor for straight-line estimates
+    const estimatedRoadKm = straightLineKm * 1.3;
+    return buildDeliveryQuoteFromDistance(estimatedRoadKm);
   }
 
   return getFallbackDeliveryQuote(address);

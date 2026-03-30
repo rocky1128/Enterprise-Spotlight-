@@ -25,6 +25,7 @@ function buildOrderPayload(body) {
   if (body.zoneName) noteSegments.push(`Zone: ${body.zoneName}`);
   if (body.addressLabel) noteSegments.push(`Address: ${body.addressLabel}`);
   if (body.paymentReference) noteSegments.push(`Ref: ${body.paymentReference}`);
+  if (body.packagingCost > 0) noteSegments.push(`Packaging: ${body.packaging} x${body.packagingQuantity || 0} (GHS ${body.packagingCost})`);
   if (body.paymentMethod) noteSegments.push(`Payment: ${body.paymentMethod}`);
 
   return {

@@ -147,6 +147,11 @@ export default function CheckoutPage() {
     isResolvingDeliveryQuote,
     schedule,
     setSchedule,
+    packaging,
+    setPackaging,
+    packagingCost,
+    packagingQuantity,
+    packagingOptions,
   } = useCart();
   const { isAuthenticated, profile, user, accessToken, loading: authLoading } = useAuth();
 
@@ -361,7 +366,9 @@ export default function CheckoutPage() {
         notes: customerInfo.notes.trim(),
         paymentReference,
         paymentMethod,
-        packaging: 'rubber',
+        packaging: packaging.type,
+        packagingCost,
+        packagingQuantity,
         orderType: orderType === 'pickup' ? 'in-person' : 'online',
         scheduleLabel,
         zoneName: orderType === 'delivery' ? deliveryZone.name : 'Pickup',
@@ -663,6 +670,92 @@ export default function CheckoutPage() {
             </CheckoutCard>
 
             <CheckoutCard
+              title="Packaging"
+              description={`Choose how your ${totalItems} item${totalItems !== 1 ? 's' : ''} should be packaged.`}
+              icon={(
+                <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
+                </svg>
+              )}
+            >
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {packagingOptions.map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      onClick={() => setPackaging({
+                        type: option.key,
+                        applyTo: option.key === 'paper' ? 'all' : 'all',
+                        quantity: totalItems,
+                      })}
+                      className={`rounded-full px-5 py-2.5 text-sm font-semibold ${
+                        packaging.type === option.key ? 'bg-brand-500 text-white' : 'bg-surface-100 text-ink-700'
+                      }`}
+                    >
+                      {option.label} {option.unitPrice > 0 ? `(GHS ${option.unitPrice} each)` : '(Free)'}
+                    </button>
+                  ))}
+                </div>
+
+                {packaging.type === 'paper' && (
+                  <div className="rounded-2xl border border-ink-200/70 bg-surface-50 p-4 space-y-3">
+                    <p className="text-sm font-medium text-ink-700">Apply paper bags to:</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPackaging({ applyTo: 'all', quantity: totalItems })}
+                        className={`rounded-full px-4 py-2 text-sm font-semibold ${
+                          packaging.applyTo === 'all' ? 'bg-brand-500 text-white' : 'bg-white text-ink-700 border border-ink-200'
+                        }`}
+                      >
+                        All items ({totalItems})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPackaging({ applyTo: 'some', quantity: Math.min(packaging.quantity || 1, totalItems) })}
+                        className={`rounded-full px-4 py-2 text-sm font-semibold ${
+                          packaging.applyTo === 'some' ? 'bg-brand-500 text-white' : 'bg-white text-ink-700 border border-ink-200'
+                        }`}
+                      >
+                        Some items
+                      </button>
+                    </div>
+
+                    {packaging.applyTo === 'some' && (
+                      <div className="flex items-center gap-3">
+                        <label className="text-sm font-medium text-ink-600">Number of paper bags:</label>
+                        <div className="flex items-center gap-1 rounded-2xl bg-white border border-ink-200 p-1">
+                          <button
+                            type="button"
+                            onClick={() => setPackaging((prev) => ({ ...prev, quantity: Math.max(1, (prev.quantity || 1) - 1) }))}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl text-lg font-medium text-ink-900 transition-colors hover:bg-surface-50"
+                          >
+                            -
+                          </button>
+                          <span className="w-8 text-center text-base font-semibold tabular-nums text-ink-900">
+                            {packaging.quantity || 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPackaging((prev) => ({ ...prev, quantity: Math.min(totalItems, (prev.quantity || 1) + 1) }))}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl text-lg font-medium text-ink-900 transition-colors hover:bg-surface-50"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="text-sm text-ink-500">
+                      {packagingQuantity} paper bag{packagingQuantity !== 1 ? 's' : ''} = {formatPrice(packagingCost)}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </CheckoutCard>
+
+            <CheckoutCard
               title="Contact details"
               description="We use this to reach you if we need to confirm the order."
               icon={(
@@ -737,6 +830,12 @@ export default function CheckoutPage() {
                     <span className="font-semibold text-ink-900">
                       {deliveryZone.source === 'pending' ? 'Pending' : formatPrice(deliveryFee)}
                     </span>
+                  </div>
+                )}
+                {packagingCost > 0 && (
+                  <div className="flex items-center justify-between border-t border-ink-100 pt-4">
+                    <span className="text-ink-600">Packaging ({packagingQuantity} paper bag{packagingQuantity !== 1 ? 's' : ''})</span>
+                    <span className="font-semibold text-ink-900">{formatPrice(packagingCost)}</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between border-t border-ink-100 pt-4 text-2xl">
