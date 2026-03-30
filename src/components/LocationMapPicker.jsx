@@ -1,12 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { getAtlasProxyBaseUrl, getAtlasTileset } from '../lib/atlas';
 import { reverseGeocodeLocation } from '../lib/geocoding';
 
 const MAPLIBRE_JS_URL = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
 const MAPLIBRE_CSS_URL = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
-const PROTOMAPS_JS_URL = 'https://unpkg.com/@protomaps/basemaps/dist/basemaps.js';
 const DEFAULT_CENTER = { latitude: 5.6037, longitude: -0.1870 };
 const EMPTY_ROUTE_GEOJSON = {
   type: 'Feature',
@@ -17,7 +16,7 @@ const EMPTY_ROUTE_GEOJSON = {
   },
 };
 
-let atlasMapAssetsPromise = null;
+let mapAssetsPromise = null;
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -46,20 +45,17 @@ function loadScript(src) {
   });
 }
 
-function loadAtlasMapAssets() {
+function loadMapAssets() {
   if (typeof window === 'undefined') {
     return Promise.resolve(null);
   }
 
-  if (window.maplibregl && window.protomapsBasemaps) {
-    return Promise.resolve({
-      maplibregl: window.maplibregl,
-      basemaps: window.protomapsBasemaps,
-    });
+  if (window.maplibregl) {
+    return Promise.resolve({ maplibregl: window.maplibregl });
   }
 
-  if (!atlasMapAssetsPromise) {
-    atlasMapAssetsPromise = new Promise((resolve, reject) => {
+  if (!mapAssetsPromise) {
+    mapAssetsPromise = new Promise((resolve, reject) => {
       const existingCss = document.querySelector(`link[href="${MAPLIBRE_CSS_URL}"]`);
 
       if (!existingCss) {
@@ -69,19 +65,13 @@ function loadAtlasMapAssets() {
         document.head.appendChild(link);
       }
 
-      Promise.all([
-        loadScript(MAPLIBRE_JS_URL),
-        loadScript(PROTOMAPS_JS_URL),
-      ])
-        .then(() => resolve({
-          maplibregl: window.maplibregl,
-          basemaps: window.protomapsBasemaps,
-        }))
+      loadScript(MAPLIBRE_JS_URL)
+        .then(() => resolve({ maplibregl: window.maplibregl }))
         .catch(reject);
     });
   }
 
-  return atlasMapAssetsPromise;
+  return mapAssetsPromise;
 }
 
 function toLatLng(location) {
@@ -106,45 +96,96 @@ function createMarkerElement(color, borderColor) {
   return marker;
 }
 
-function buildAtlasStyle(basemaps) {
+/**
+ * Build style using OpenStreetMap raster tiles.
+ * These are free, reliable, and require no API key.
+ */
+function buildOsmRasterStyle() {
+  return {
+    version: 8,
+    sources: {
+      osm: {
+        type: 'raster',
+        tiles: [
+          'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+          'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
+          'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        ],
+        tileSize: 256,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxzoom: 19,
+      },
+    },
+    layers: [
+      {
+        id: 'osm-tiles',
+        type: 'raster',
+        source: 'osm',
+        paint: {},
+      },
+    ],
+  };
+}
+
+/**
+ * Try to build an Atlas vector tile style. If the tilejson endpoint
+ * can't be reached we fall back to OSM raster tiles immediately.
+ */
+async function resolveMapStyle() {
   const atlasBaseUrl = getAtlasProxyBaseUrl();
   const tileset = getAtlasTileset();
   const tileJsonUrl = `${atlasBaseUrl}/tiles/${tileset}/tilejson.json`;
 
-  return {
-    version: 8,
-    glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
-    sprite: 'https://protomaps.github.io/basemaps-assets/sprites/v4/light',
-    sources: {
-      atlas: {
-        type: 'vector',
-        url: tileJsonUrl,
-      },
-    },
-    layers: basemaps.layersWithConfig({
-      theme: 'light',
-      dataSource: 'atlas',
-    }),
-  };
-}
+  try {
+    const response = await fetch(tileJsonUrl, { cache: 'no-store' });
 
-function buildFallbackStyle(basemaps) {
-  return {
-    version: 8,
-    glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
-    sprite: 'https://protomaps.github.io/basemaps-assets/sprites/v4/light',
-    sources: {
-      atlas: {
-        type: 'vector',
-        tiles: ['https://api.protomaps.com/tiles/v4/{z}/{x}/{y}.mvt?key=1003456ee2f06b36'],
-        maxzoom: 15,
+    if (!response.ok) {
+      throw new Error('Atlas tilejson unavailable');
+    }
+
+    const tileJson = await response.json();
+
+    // Atlas responded, attempt to build a minimal vector style from tilejson
+    return {
+      version: 8,
+      glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
+      sources: {
+        atlas: {
+          type: 'vector',
+          tiles: tileJson.tiles || [`${atlasBaseUrl}/tiles/${tileset}/{z}/{x}/{y}.mvt`],
+          minzoom: tileJson.minzoom ?? 0,
+          maxzoom: tileJson.maxzoom ?? 14,
+        },
       },
-    },
-    layers: basemaps.layersWithConfig({
-      theme: 'light',
-      dataSource: 'atlas',
-    }),
-  };
+      layers: [
+        { id: 'background', type: 'background', paint: { 'background-color': '#f8f4f0' } },
+        {
+          id: 'water',
+          type: 'fill',
+          source: 'atlas',
+          'source-layer': 'water',
+          paint: { 'fill-color': '#a0cfdf' },
+        },
+        {
+          id: 'roads',
+          type: 'line',
+          source: 'atlas',
+          'source-layer': 'roads',
+          paint: { 'line-color': '#ffffff', 'line-width': 1.5 },
+        },
+        {
+          id: 'buildings',
+          type: 'fill',
+          source: 'atlas',
+          'source-layer': 'buildings',
+          paint: { 'fill-color': '#e0dcd8', 'fill-opacity': 0.6 },
+        },
+      ],
+    };
+  } catch {
+    // Atlas is unreachable — use OSM raster tiles
+    return buildOsmRasterStyle();
+  }
 }
 
 async function fetchAtlasRoutePreview(origin, destination) {
@@ -192,27 +233,99 @@ function updateRouteSource(map, geometry) {
 export default function LocationMapPicker({ initialLocation, restaurantLocation, onClose, onConfirm }) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
+  const maplibreRef = useRef(null);
   const userMarkerRef = useRef(null);
   const storeMarkerRef = useRef(null);
+  const isMountedRef = useRef(true);
   const [selectedPoint, setSelectedPoint] = useState(() => toLatLng(initialLocation));
   const [selectedAddress, setSelectedAddress] = useState(initialLocation?.fullAddress || initialLocation?.label || '');
   const [routeMeta, setRouteMeta] = useState(null);
   const [isResolving, setIsResolving] = useState(false);
   const [isLocatingOnMap, setIsLocatingOnMap] = useState(false);
   const [mapError, setMapError] = useState('');
+  const [mapReady, setMapReady] = useState(false);
   const centerPoint = toLatLng(initialLocation) || toLatLng(restaurantLocation) || DEFAULT_CENTER;
 
-  const handleLocateOnMap = () => {
-    if (!navigator.geolocation || !mapRef.current) return;
+  // Shared handler for placing a pin (used by map click AND "My location" button)
+  const handlePinDrop = useCallback(async (nextPoint) => {
+    const map = mapRef.current;
+    const maplibregl = maplibreRef.current;
+    if (!map || !maplibregl || !isMountedRef.current) return;
+
+    const storePoint = toLatLng(restaurantLocation);
+
+    setSelectedPoint(nextPoint);
+    setSelectedAddress('Reading address from this pin...');
+    setRouteMeta(null);
+    setMapError('');
+    setIsResolving(true);
+
+    if (userMarkerRef.current) {
+      userMarkerRef.current.setLngLat([nextPoint.longitude, nextPoint.latitude]);
+    } else {
+      userMarkerRef.current = new maplibregl.Marker({
+        element: createMarkerElement('#FF3B30', '#ffffff'),
+      })
+        .setLngLat([nextPoint.longitude, nextPoint.latitude])
+        .addTo(map);
+    }
+
+    const [addressResult, routeResult] = await Promise.allSettled([
+      reverseGeocodeLocation(nextPoint.latitude, nextPoint.longitude),
+      storePoint ? fetchAtlasRoutePreview(storePoint, nextPoint) : Promise.resolve(null),
+    ]);
+
+    if (!isMountedRef.current) return;
+
+    if (addressResult.status === 'fulfilled') {
+      setSelectedAddress(addressResult.value.fullAddress || addressResult.value.label);
+    } else {
+      setMapError(addressResult.reason?.message || 'We could not read that point on the map.');
+    }
+
+    if (routeResult.status === 'fulfilled' && routeResult.value?.geometry) {
+      updateRouteSource(map, routeResult.value.geometry);
+      setRouteMeta({
+        distanceKm: Number(routeResult.value.distance_m ?? 0) / 1000,
+        durationMinutes: Number(routeResult.value.duration_s ?? 0) / 60,
+      });
+
+      const bounds = new maplibregl.LngLatBounds(
+        [nextPoint.longitude, nextPoint.latitude],
+        [nextPoint.longitude, nextPoint.latitude],
+      );
+
+      if (storePoint) {
+        bounds.extend([storePoint.longitude, storePoint.latitude]);
+      }
+
+      map.fitBounds(bounds, { padding: 60, duration: 800, maxZoom: 15 });
+    } else {
+      updateRouteSource(map, null);
+    }
+
+    setIsResolving(false);
+  }, [restaurantLocation]);
+
+  // "My location" button handler — uses GPS, then drops pin
+  const handleLocateOnMap = useCallback(() => {
+    if (!navigator.geolocation) {
+      setMapError('Geolocation is not supported by your browser.');
+      return;
+    }
+
     setIsLocatingOnMap(true);
     setMapError('');
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (!isMountedRef.current) return;
+
         const point = {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         };
+
         setIsLocatingOnMap(false);
 
         if (mapRef.current) {
@@ -221,39 +334,43 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
             zoom: 16,
             duration: 1200,
           });
-
-          // Simulate a click at this point to trigger pin drop + reverse geocode
-          const fakeEvent = { lngLat: { lat: point.latitude, lng: point.longitude } };
-          mapRef.current.fire('click', fakeEvent);
         }
+
+        // Drop pin and reverse geocode at the detected location
+        handlePinDrop(point);
       },
       (error) => {
+        if (!isMountedRef.current) return;
         setIsLocatingOnMap(false);
+
         if (error.code === 1) {
-          setMapError('Location access denied. Please allow location permissions and try again.');
+          setMapError('Location access denied. Please allow location permissions in your browser settings and try again.');
+        } else if (error.code === 3) {
+          setMapError('Location request timed out. Please try again or tap the map to drop a pin manually.');
         } else {
-          setMapError('Could not detect your current location. Try pinning manually.');
+          setMapError('Could not detect your location. Please tap the map to place your pin manually.');
         }
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
     );
-  };
+  }, [handlePinDrop]);
 
+  // Initialize map
   useEffect(() => {
-    let isMounted = true;
+    isMountedRef.current = true;
 
-    loadAtlasMapAssets()
-      .then(({ maplibregl, basemaps }) => {
-        if (!isMounted || !mapContainerRef.current || !maplibregl || !basemaps || mapRef.current) {
+    loadMapAssets()
+      .then(async ({ maplibregl }) => {
+        if (!isMountedRef.current || !mapContainerRef.current || !maplibregl || mapRef.current) {
           return;
         }
 
-        let mapStyle;
-        try {
-          mapStyle = buildAtlasStyle(basemaps);
-        } catch {
-          mapStyle = buildFallbackStyle(basemaps);
-        }
+        maplibreRef.current = maplibregl;
+
+        // Resolve which tile style to use (Atlas vector or OSM raster fallback)
+        const mapStyle = await resolveMapStyle();
+
+        if (!isMountedRef.current || !mapContainerRef.current) return;
 
         const map = new maplibregl.Map({
           container: mapContainerRef.current,
@@ -262,20 +379,11 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           zoom: 14,
         });
 
-        map.on('error', (e) => {
-          // If tile loading fails, try fallback style
-          if (e.error && e.error.status === 0 || (e.error && e.error.message && e.error.message.includes('Failed to fetch'))) {
-            try {
-              map.setStyle(buildFallbackStyle(basemaps));
-            } catch {
-              // Ignore if fallback also fails
-            }
-          }
-        });
-
         map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
         map.on('load', () => {
+          if (!isMountedRef.current) return;
+
           map.addSource('delivery-route', {
             type: 'geojson',
             data: EMPTY_ROUTE_GEOJSON,
@@ -310,98 +418,44 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
               .setLngLat([selectedPoint.longitude, selectedPoint.latitude])
               .addTo(map);
           }
+
+          setMapReady(true);
         });
 
-        map.on('click', async (event) => {
+        // Map click handler — drop a pin where the user taps
+        map.on('click', (event) => {
           const nextPoint = {
             latitude: event.lngLat.lat,
             longitude: event.lngLat.lng,
           };
-          const storePoint = toLatLng(restaurantLocation);
 
-          setSelectedPoint(nextPoint);
-          setSelectedAddress('Reading address from this pin...');
-          setRouteMeta(null);
-          setMapError('');
-          setIsResolving(true);
-
-          if (userMarkerRef.current) {
-            userMarkerRef.current.setLngLat([nextPoint.longitude, nextPoint.latitude]);
-          } else {
-            userMarkerRef.current = new maplibregl.Marker({
-              element: createMarkerElement('#FF3B30', '#ffffff'),
-            })
-              .setLngLat([nextPoint.longitude, nextPoint.latitude])
-              .addTo(map);
-          }
-
-          const [addressResult, routeResult] = await Promise.allSettled([
-            reverseGeocodeLocation(nextPoint.latitude, nextPoint.longitude),
-            storePoint ? fetchAtlasRoutePreview(storePoint, nextPoint) : Promise.resolve(null),
-          ]);
-
-          if (!isMounted) {
-            return;
-          }
-
-          if (addressResult.status === 'fulfilled') {
-            setSelectedAddress(addressResult.value.fullAddress || addressResult.value.label);
-          } else {
-            setMapError(addressResult.reason?.message || 'We could not read that point on the map.');
-          }
-
-          if (routeResult.status === 'fulfilled' && routeResult.value?.geometry) {
-            updateRouteSource(map, routeResult.value.geometry);
-            setRouteMeta({
-              distanceKm: Number(routeResult.value.distance_m ?? 0) / 1000,
-              durationMinutes: Number(routeResult.value.duration_s ?? 0) / 60,
-            });
-
-            const bounds = new maplibregl.LngLatBounds(
-              [nextPoint.longitude, nextPoint.latitude],
-              [nextPoint.longitude, nextPoint.latitude],
-            );
-
-            if (storePoint) {
-              bounds.extend([storePoint.longitude, storePoint.latitude]);
-            }
-
-            map.fitBounds(bounds, {
-              padding: 60,
-              duration: 800,
-              maxZoom: 15,
-            });
-          } else {
-            updateRouteSource(map, null);
-          }
-
-          setIsResolving(false);
+          handlePinDrop(nextPoint);
         });
 
         mapRef.current = map;
       })
       .catch((error) => {
-        if (isMounted) {
+        if (isMountedRef.current) {
           setMapError(error.message || 'Could not load the map.');
         }
       });
 
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
 
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
       }
     };
-  }, [centerPoint.latitude, centerPoint.longitude, restaurantLocation]);
+  }, [centerPoint.latitude, centerPoint.longitude, restaurantLocation, handlePinDrop]);
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center p-4">
       <div className="w-full max-w-2xl bg-white rounded-3xl shadow-float overflow-hidden animate-scale-in">
         <div className="px-5 py-4 border-b border-ink-100 flex items-start justify-between gap-4">
           <div>
-            <p className="section-label">Atlas map</p>
+            <p className="section-label">Delivery map</p>
             <h3 className="text-lg font-bold text-ink-900 mt-1 tracking-tight">Tap to drop your delivery pin</h3>
             <p className="text-xs text-ink-500 mt-1">We use the pin and route to calculate an accurate delivery fee.</p>
           </div>
@@ -414,10 +468,20 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
 
         <div className="relative">
           <div ref={mapContainerRef} className="h-[360px] w-full bg-surface-100" />
+
+          {/* Loading overlay while map is initializing */}
+          {!mapReady && !mapError && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-surface-100">
+              <div className="w-8 h-8 spinner" />
+              <p className="mt-3 text-sm text-ink-500 font-medium">Loading map...</p>
+            </div>
+          )}
+
+          {/* My Location button */}
           <button
             type="button"
             onClick={handleLocateOnMap}
-            disabled={isLocatingOnMap}
+            disabled={isLocatingOnMap || !mapReady}
             className="absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-ink-700 shadow-card border border-ink-200/60 transition-colors hover:bg-surface-50 disabled:opacity-60"
           >
             {isLocatingOnMap ? (
@@ -428,7 +492,11 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
             ) : (
               <>
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 2v3m0 14v3M2 12h3m14 0h3" />
+                  <circle cx="12" cy="12" r="3" />
+                  <line x1="12" y1="2" x2="12" y2="5" />
+                  <line x1="12" y1="19" x2="12" y2="22" />
+                  <line x1="2" y1="12" x2="5" y2="12" />
+                  <line x1="19" y1="12" x2="22" y2="12" />
                 </svg>
                 My location
               </>
