@@ -282,11 +282,11 @@ export default function CheckoutPage() {
 
     try {
       const location = await detectCurrentLocationAddress({
-        targetAccuracy: 20,
-        minimumAcceptedAccuracy: 50,
-        timeoutMs: 25000,
+        targetAccuracy: 50,
+        minimumAcceptedAccuracy: 200,
+        timeoutMs: 15000,
         onProgress: ({ accuracy }) => {
-          setLocationStatus(accuracy <= 20 ? 'Finalizing...' : 'Improving accuracy...');
+          setLocationStatus(accuracy <= 50 ? 'Finalizing...' : `Improving accuracy (${accuracy}m)...`);
         },
       });
 
