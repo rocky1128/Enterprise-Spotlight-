@@ -91,16 +91,6 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const signInWithGoogle = async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/menu`,
-      },
-    });
-    if (error) throw error;
-  };
-
   const signOut = async () => {
     await supabase.auth.signOut();
     setSession(null);
@@ -141,7 +131,6 @@ export function AuthProvider({ children }) {
       loading,
       signUp,
       signIn,
-      signInWithGoogle,
       signOut,
       updateProfile,
       refreshProfile: () => fetchProfile(session?.access_token),
