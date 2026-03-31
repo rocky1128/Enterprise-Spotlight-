@@ -16,6 +16,7 @@ const STATUS_MAP = {
   pending_payment: { label: 'Awaiting Payment', color: 'badge-neutral', step: -1 },
   paid: { label: 'Preparing', color: 'badge-warning', step: 1 },
   ready: { label: 'Ready', color: 'badge-success', step: 2 },
+  dispatched: { label: 'Out for delivery', color: 'badge-warning', step: 3 },
   picked_up: { label: 'Picked up', color: 'badge-success', step: 3 },
   delivered: { label: 'Delivered', color: 'badge-success', step: 3 },
 };

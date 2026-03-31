@@ -81,7 +81,7 @@ export default function Header() {
   const [locationStatus, setLocationStatus] = useState('');
   const [locationError, setLocationError] = useState('');
   const locationMenuRef = useRef(null);
-  const isAuthPage = pathname.startsWith('/auth');
+  const isAuthPage = pathname.startsWith('/auth') || pathname.startsWith('/rider');
 
   useRoutePrefetch(isAuthenticated
     ? ['/', '/menu', '/track', '/cart', '/profile', '/checkout']

@@ -60,7 +60,7 @@ export default function BottomNav() {
 
   useRoutePrefetch(['/', '/menu', '/cart', '/track', '/profile']);
 
-  if (pathname.startsWith('/auth') || pathname.startsWith('/checkout') || pathname.startsWith('/order')) return null;
+  if (pathname.startsWith('/auth') || pathname.startsWith('/checkout') || pathname.startsWith('/order') || pathname.startsWith('/rider')) return null;
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-ink-200/60 shadow-nav md:hidden safe-area-bottom">

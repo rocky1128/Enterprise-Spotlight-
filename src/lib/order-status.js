@@ -40,6 +40,11 @@ const STATUS_ALIASES = {
     'pickup_complete',
     'completed_pickup',
   ],
+  dispatched: [
+    'dispatched',
+    'out_for_delivery',
+    'en_route',
+  ],
   delivered: [
     'delivered',
     'delivery_complete',
@@ -87,6 +92,10 @@ export function normalizeOrderStatus(order = {}) {
 
   if (matchesAlias(normalizedStatus, GENERIC_COMPLETED_STATUSES)) {
     return pickupOrder ? 'picked_up' : 'delivered';
+  }
+
+  if (matchesAlias(normalizedStatus, STATUS_ALIASES.dispatched)) {
+    return 'dispatched';
   }
 
   if (order.ready_at) {
