@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { computeSoldOutItems } from '../lib/menu-recipes';
 
 const SoldOutContext = createContext();
 
@@ -9,37 +10,43 @@ export function SoldOutProvider({ children }) {
   const [soldOutItems, setSoldOutItems] = useState(new Set());
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // Initial fetch
-    fetch('/api/sold-out')
-      .then((res) => res.json())
-      .then((data) => setSoldOutItems(new Set(data.soldOut || [])))
-      .catch(() => {})
-      .finally(() => setLoading(false));
+  function buildSoldOutFromInventory(rows) {
+    const outOfStock = new Set(
+      rows.filter((row) => Number(row.current_stock) === 0).map((row) => row.ingredient_id).filter(Boolean),
+    );
+    return computeSoldOutItems(outOfStock);
+  }
 
-    // Real-time subscription
-    const channel = supabase
-      .channel('menu-sold-out')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_sold_out' }, (payload) => {
-        if (payload.eventType === 'DELETE') {
-          setSoldOutItems((prev) => {
-            const next = new Set(prev);
-            next.delete(payload.old.item_name);
-            return next;
-          });
-        } else {
-          const { item_name, sold_out } = payload.new;
-          setSoldOutItems((prev) => {
-            const next = new Set(prev);
-            if (sold_out) {
-              next.add(item_name);
-            } else {
-              next.delete(item_name);
-            }
-            return next;
-          });
+  useEffect(() => {
+    // Initial fetch from POS inventory table
+    supabase
+      .from('inventory')
+      .select('ingredient_id, item_name, current_stock')
+      .then(({ data, error }) => {
+        if (!error && data) {
+          setSoldOutItems(buildSoldOutFromInventory(data));
         }
-      })
+        setLoading(false);
+      });
+
+    // Real-time subscription to inventory changes
+    const channel = supabase
+      .channel('pos-inventory')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'inventory' },
+        () => {
+          // Re-fetch full inventory on any change (simpler than patching in-memory state)
+          supabase
+            .from('inventory')
+            .select('ingredient_id, item_name, current_stock')
+            .then(({ data, error }) => {
+              if (!error && data) {
+                setSoldOutItems(buildSoldOutFromInventory(data));
+              }
+            });
+        },
+      )
       .subscribe();
 
     return () => supabase.removeChannel(channel);
@@ -47,40 +54,8 @@ export function SoldOutProvider({ children }) {
 
   const isSoldOut = (itemName) => soldOutItems.has(itemName);
 
-  const toggleSoldOut = async (itemName, accessToken) => {
-    const currentlySoldOut = soldOutItems.has(itemName);
-    const newState = !currentlySoldOut;
-
-    // Optimistic update
-    setSoldOutItems((prev) => {
-      const next = new Set(prev);
-      if (newState) next.add(itemName);
-      else next.delete(itemName);
-      return next;
-    });
-
-    const res = await fetch('/api/sold-out', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-      },
-      body: JSON.stringify({ itemName, soldOut: newState }),
-    });
-
-    if (!res.ok) {
-      // Rollback on failure
-      setSoldOutItems((prev) => {
-        const next = new Set(prev);
-        if (currentlySoldOut) next.add(itemName);
-        else next.delete(itemName);
-        return next;
-      });
-    }
-  };
-
   return (
-    <SoldOutContext.Provider value={{ soldOutItems, isSoldOut, toggleSoldOut, loading }}>
+    <SoldOutContext.Provider value={{ soldOutItems, isSoldOut, loading }}>
       {children}
     </SoldOutContext.Provider>
   );

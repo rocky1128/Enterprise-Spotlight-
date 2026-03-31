@@ -4,28 +4,20 @@
 -- ============================================================
 
 -- ============================================================
--- 1. menu_sold_out — track which menu items are sold out
+-- 1. Enable real-time on the POS inventory table
+--    The ordering website reads ingredient stock levels from this
+--    table to derive which menu items are sold out.
 -- ============================================================
-CREATE TABLE IF NOT EXISTS public.menu_sold_out (
-  item_name   TEXT PRIMARY KEY,
-  sold_out    BOOLEAN NOT NULL DEFAULT true,
-  updated_at  TIMESTAMPTZ DEFAULT now()
-);
 
--- Allow anyone to read sold-out items (menu page)
-ALTER TABLE public.menu_sold_out ENABLE ROW LEVEL SECURITY;
+-- Allow anyone to read inventory (ordering site needs current_stock)
+ALTER TABLE public.inventory ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Anyone can read sold-out items"
-  ON public.menu_sold_out FOR SELECT
+CREATE POLICY "Anyone can read inventory"
+  ON public.inventory FOR SELECT
   USING (true);
 
--- Only authenticated users (POS staff) can toggle sold-out
-CREATE POLICY "Authenticated users can manage sold-out"
-  ON public.menu_sold_out FOR ALL
-  USING (auth.uid() IS NOT NULL);
-
--- Enable real-time for menu_sold_out
-ALTER PUBLICATION supabase_realtime ADD TABLE public.menu_sold_out;
+-- Enable real-time so the ordering website gets live updates
+ALTER PUBLICATION supabase_realtime ADD TABLE public.inventory;
 
 -- ============================================================
 -- 2. loyalty_points — track customer loyalty balances
