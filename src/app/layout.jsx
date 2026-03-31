@@ -2,7 +2,6 @@ import './globals.css';
 import { CartProvider } from '../context/CartContext';
 import { AuthProvider } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
-import { ThemeProvider } from '../context/ThemeContext';
 import { SoldOutProvider } from '../context/SoldOutContext';
 import Header from '../components/Header';
 import BottomNav from '../components/BottomNav';
@@ -41,7 +40,6 @@ export default function RootLayout({ children }) {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen flex flex-col overflow-x-hidden">
-        <ThemeProvider>
           <AuthProvider>
             <SoldOutProvider>
               <CartProvider>
@@ -56,7 +54,6 @@ export default function RootLayout({ children }) {
               </CartProvider>
             </SoldOutProvider>
           </AuthProvider>
-        </ThemeProvider>
       </body>
     </html>
   );
