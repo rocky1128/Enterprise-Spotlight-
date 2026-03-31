@@ -238,6 +238,134 @@
   animation: sidebar-in 280ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* ============================================================
+   DARK MODE OVERRIDES
+   Uses Tailwind's class strategy: 'dark' class on <html>
+   ============================================================ */
+
+.dark body {
+  background-color: #0f1117;
+  color: #f1f5f9;
+}
+
+/* Surfaces */
+.dark .bg-white,
+.dark .bg-surface-50 {
+  background-color: #1e2533 !important;
+}
+
+.dark .bg-surface-100 {
+  background-color: #252d3d !important;
+}
+
+.dark .bg-surface-200 {
+  background-color: #2d3748 !important;
+}
+
+/* Cards */
+.dark .card,
+.dark .card-hover,
+.dark .card-bordered {
+  background-color: #1e2533 !important;
+  border-color: #2d3748 !important;
+}
+
+/* Text */
+.dark .text-ink-900 {
+  color: #f1f5f9 !important;
+}
+
+.dark .text-ink-800,
+.dark .text-ink-700 {
+  color: #e2e8f0 !important;
+}
+
+.dark .text-ink-600,
+.dark .text-ink-500 {
+  color: #94a3b8 !important;
+}
+
+.dark .text-ink-400 {
+  color: #64748b !important;
+}
+
+/* Borders */
+.dark .border-ink-100,
+.dark .border-ink-200 {
+  border-color: #2d3748 !important;
+}
+
+.dark .border-ink-200\/60,
+.dark .border-ink-200\/70,
+.dark .border-ink-200\/80 {
+  border-color: rgba(45, 55, 72, 0.8) !important;
+}
+
+/* Inputs */
+.dark .input-field {
+  background-color: #252d3d !important;
+  border-color: #2d3748 !important;
+  color: #f1f5f9 !important;
+}
+
+.dark .input-field:focus {
+  background-color: #1e2533 !important;
+}
+
+.dark .input-field::placeholder {
+  color: #64748b !important;
+}
+
+/* Buttons */
+.dark .btn-outline {
+  background-color: #252d3d !important;
+  border-color: #374151 !important;
+  color: #f1f5f9 !important;
+}
+
+.dark .btn-outline:hover {
+  background-color: #2d3748 !important;
+}
+
+.dark .btn-ghost {
+  color: #e2e8f0 !important;
+}
+
+.dark .btn-ghost:hover {
+  background-color: #252d3d !important;
+}
+
+/* Header */
+.dark header {
+  background-color: #0f1117 !important;
+  border-color: #1e2533 !important;
+}
+
+/* Bottom nav */
+.dark nav {
+  background-color: #0f1117 !important;
+  border-color: #1e2533 !important;
+}
+
+/* Modals/overlays */
+.dark .rounded-\[32px\],
+.dark .rounded-\[30px\],
+.dark .rounded-\[28px\],
+.dark .rounded-\[26px\] {
+  background-color: #1e2533;
+}
+
+/* Section label */
+.dark .section-label {
+  color: #f87171 !important;
+}
+
+/* Alerts */
+.dark .alert-warning {
+  background-color: rgba(180, 83, 9, 0.15) !important;
+  border-color: rgba(180, 83, 9, 0.3) !important;
+}
+
 /* Loading spinner */
 .spinner {
   @apply border-4 border-brand-200 border-t-brand-500 rounded-full animate-spin;
