@@ -6,21 +6,21 @@ function buildLocationError(error) {
   }
 
   if (error.code === 1 || error.code === error.PERMISSION_DENIED) {
-    return 'Please allow location access to continue.';
+    return 'Please allow location access in your browser settings to continue.';
   }
 
   if (error.code === 3 || error.code === error.TIMEOUT) {
-    return 'We could not confirm a precise location yet. Try again or choose on map.';
+    return 'Location request timed out. Try again or use the map to pin your location.';
   }
 
-  return 'We could not read your current location.';
+  return 'We could not read your current location. Try using the map picker instead.';
 }
 
 export function detectBestCurrentPosition(options = {}) {
   const {
-    targetAccuracy = 20,
-    timeoutMs = 25000,
-    minimumAcceptedAccuracy = 50,
+    targetAccuracy = 50,
+    timeoutMs = 15000,
+    minimumAcceptedAccuracy = 200,
     onProgress,
   } = options;
 
@@ -32,18 +32,23 @@ export function detectBestCurrentPosition(options = {}) {
     let watchId = null;
     let timeoutId = null;
     let bestPosition = null;
+    let settled = false;
 
     const cleanup = () => {
       if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId);
+        watchId = null;
       }
 
       if (timeoutId !== null) {
-        window.clearTimeout(timeoutId);
+        clearTimeout(timeoutId);
+        timeoutId = null;
       }
     };
 
     const finish = (position) => {
+      if (settled) return;
+      settled = true;
       cleanup();
       resolve({
         latitude: position.coords.latitude,
@@ -53,10 +58,17 @@ export function detectBestCurrentPosition(options = {}) {
     };
 
     const fail = (error) => {
+      if (settled) return;
+      settled = true;
       cleanup();
 
+      // If we have any position at all (even low accuracy), use it
       if (bestPosition && bestPosition.coords.accuracy <= minimumAcceptedAccuracy) {
-        finish(bestPosition);
+        resolve({
+          latitude: bestPosition.coords.latitude,
+          longitude: bestPosition.coords.longitude,
+          accuracy: Math.round(bestPosition.coords.accuracy),
+        });
         return;
       }
 
@@ -65,6 +77,8 @@ export function detectBestCurrentPosition(options = {}) {
 
     watchId = navigator.geolocation.watchPosition(
       (position) => {
+        if (settled) return;
+
         if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
           bestPosition = position;
 
@@ -77,25 +91,30 @@ export function detectBestCurrentPosition(options = {}) {
           }
         }
 
+        // Accept as soon as accuracy is decent enough
         if (position.coords.accuracy <= targetAccuracy) {
           finish(position);
         }
       },
       (error) => {
-        // Only fail immediately on permission denied; for timeouts, let the
-        // wrapper timeout handle it since watchPosition may fire again.
+        // Only fail immediately on permission denied
         if (error.code === 1) {
           fail(error);
         }
+        // For timeout/other errors, let the safety timeout handle it
+        // since watchPosition may still fire with a reading
       },
       {
         enableHighAccuracy: true,
         timeout: timeoutMs,
-        maximumAge: 5000,
+        maximumAge: 60000,
       },
     );
 
-    timeoutId = window.setTimeout(() => {
+    // Safety timeout — use whatever we have
+    timeoutId = setTimeout(() => {
+      if (settled) return;
+
       if (bestPosition) {
         finish(bestPosition);
       } else {

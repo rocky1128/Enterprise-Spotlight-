@@ -168,6 +168,16 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState('mobile_money');
   const [draftOrderId, setDraftOrderId] = useState(null);
 
+  // Loyalty points
+  const [loyaltyBalance, setLoyaltyBalance] = useState(0);
+  const [loyaltyToRedeem, setLoyaltyToRedeem] = useState(0);
+  const [loyaltyDiscount, setLoyaltyDiscount] = useState(0);
+
+  // Referral code
+  const [referralCode, setReferralCode] = useState('');
+  const [referralStatus, setReferralStatus] = useState(''); // '', 'validating', 'valid', 'invalid'
+  const [referralDiscount, setReferralDiscount] = useState(0);
+
   const scheduleSlots = useMemo(() => getAvailableScheduleSlots(), []);
   const selectedPaymentOption = PAYMENT_OPTIONS.find((option) => option.key === paymentMethod) || PAYMENT_OPTIONS[0];
   const serviceBranch = restaurantLocation?.label || 'Main branch';
@@ -181,6 +191,50 @@ export default function CheckoutPage() {
   useEffect(() => {
     preloadPaymentClient();
   }, []);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    fetch('/api/loyalty', { headers: { Authorization: `Bearer ${accessToken}` } })
+      .then((res) => res.json())
+      .then((data) => setLoyaltyBalance(data.balance || 0))
+      .catch(() => {});
+  }, [accessToken]);
+
+  const handleApplyLoyalty = () => {
+    // 100 points = GHS 10; only redeem in full units of 100
+    const units = Math.floor(loyaltyBalance / 100);
+    const points = units * 100;
+    const discount = units * 10;
+    setLoyaltyToRedeem(points);
+    setLoyaltyDiscount(discount);
+  };
+
+  const handleRemoveLoyalty = () => {
+    setLoyaltyToRedeem(0);
+    setLoyaltyDiscount(0);
+  };
+
+  const handleValidateReferral = async () => {
+    if (!referralCode.trim()) return;
+    setReferralStatus('validating');
+    try {
+      const res = await fetch('/api/referral', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: referralCode.trim(), action: 'validate' }),
+      });
+      const data = await res.json();
+      if (data.valid) {
+        setReferralStatus('valid');
+        setReferralDiscount(data.discount || 0);
+      } else {
+        setReferralStatus('invalid');
+        setReferralDiscount(0);
+      }
+    } catch {
+      setReferralStatus('invalid');
+    }
+  };
 
   useEffect(() => {
     if (!customerInfo.name && profile?.full_name) {
@@ -248,23 +302,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (!isAuthenticated) {
-    return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
-        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-surface-100">
-          <svg className="h-7 w-7 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
-          </svg>
-        </div>
-        <h2 className="text-xl font-bold tracking-tight text-ink-900">Sign in to continue</h2>
-        <p className="mt-1 text-base text-ink-500">You need an account to place orders</p>
-        <Link href="/auth/login" className="btn-green mt-6">Log in</Link>
-        <Link href="/auth/signup" className="mt-3 text-sm font-semibold text-brand-600 hover:text-brand-700">
-          Create account
-        </Link>
-      </div>
-    );
-  }
+  // Guest checkout: show sign-in prompt but allow continuing as guest
 
   const handleSuggestionSelect = (suggestion) => {
     updateCustomerAddress(suggestion.fullAddress || suggestion.label, {
@@ -282,11 +320,11 @@ export default function CheckoutPage() {
 
     try {
       const location = await detectCurrentLocationAddress({
-        targetAccuracy: 20,
-        minimumAcceptedAccuracy: 50,
-        timeoutMs: 25000,
+        targetAccuracy: 50,
+        minimumAcceptedAccuracy: 200,
+        timeoutMs: 15000,
         onProgress: ({ accuracy }) => {
-          setLocationStatus(accuracy <= 20 ? 'Finalizing...' : 'Improving accuracy...');
+          setLocationStatus(accuracy <= 50 ? 'Finalizing...' : `Improving accuracy (${accuracy}m)...`);
         },
       });
 
@@ -356,14 +394,21 @@ export default function CheckoutPage() {
         ? formatScheduleLabel(schedule.slot)
         : 'ASAP';
 
+      const totalDiscount = loyaltyDiscount + referralDiscount;
+      const finalTotal = Math.max(0, total - totalDiscount);
+
+      const discountNotes = [];
+      if (loyaltyDiscount > 0) discountNotes.push(`Loyalty: -GHS ${loyaltyDiscount} (${loyaltyToRedeem} pts)`);
+      if (referralDiscount > 0) discountNotes.push(`Referral: -GHS ${referralDiscount} (${referralCode})`);
+
       const order = await createOrder({
         id: draftOrderId || undefined,
         items,
-        total,
+        total: finalTotal,
         customerName: contactName.trim(),
         customerPhone: normalizedPhone,
         deliveryAddress: orderType === 'delivery' ? customerInfo.address.trim() : null,
-        notes: customerInfo.notes.trim(),
+        notes: [customerInfo.notes.trim(), ...discountNotes].filter(Boolean).join(' | '),
         paymentReference,
         paymentMethod,
         packaging: packaging.type,
@@ -377,9 +422,30 @@ export default function CheckoutPage() {
 
       setDraftOrderId(order.id);
 
+      // Apply loyalty point redemption and award new points
+      if (accessToken) {
+        if (loyaltyToRedeem > 0) {
+          await fetch('/api/loyalty', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+            body: JSON.stringify({ action: 'redeem', pointsToRedeem: loyaltyToRedeem }),
+          }).catch(() => {});
+        }
+        // Award points for this order (after payment succeeds — handled in onSuccess)
+      }
+
+      // Apply referral discount (award bonus points to referrer)
+      if (referralStatus === 'valid' && referralCode) {
+        fetch('/api/referral', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: referralCode, action: 'apply' }),
+        }).catch(() => {});
+      }
+
       await initiatePayment({
         email: user?.email || `${normalizedPhone}@customer.komiskenkey.com`,
-        amount: total,
+        amount: finalTotal,
         reference: paymentReference,
         phone: normalizedPhone,
         channels: selectedPaymentOption.channels,
@@ -404,6 +470,15 @@ export default function CheckoutPage() {
             }
           } catch {
             // The order page and webhook can reconcile payment if verification is delayed.
+          }
+
+          // Award loyalty points for this order
+          if (accessToken) {
+            fetch('/api/loyalty', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+              body: JSON.stringify({ action: 'award', orderTotal: finalTotal }),
+            }).catch(() => {});
           }
 
           clearCart();
@@ -567,6 +642,16 @@ export default function CheckoutPage() {
           >
             {orderType === 'delivery' ? 'Confirm location' : 'Continue to payment'}
           </button>
+        </div>
+      )}
+
+      {step === 'payment' && !isAuthenticated && (
+        <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span className="font-semibold">Checking out as a guest.</span>{' '}
+          <Link href="/auth/login" className="font-semibold text-brand-600 underline hover:text-brand-700">
+            Sign in
+          </Link>{' '}
+          to track your order easily and earn loyalty points.
         </div>
       )}
 
@@ -810,6 +895,91 @@ export default function CheckoutPage() {
               />
             </CheckoutCard>
 
+            {/* Loyalty Points Card */}
+            {isAuthenticated && loyaltyBalance >= 100 && (
+              <CheckoutCard
+                title="Loyalty Points"
+                description={`You have ${loyaltyBalance} points — worth GHS ${Math.floor(loyaltyBalance / 100) * 10} off.`}
+                icon={(
+                  <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" />
+                  </svg>
+                )}
+              >
+                {loyaltyToRedeem > 0 ? (
+                  <div className="flex items-center justify-between rounded-2xl bg-brand-50 px-4 py-3">
+                    <div>
+                      <p className="text-sm font-semibold text-brand-700">{loyaltyToRedeem} points redeemed</p>
+                      <p className="text-sm text-brand-600">-{formatPrice(loyaltyDiscount)} discount applied</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRemoveLoyalty}
+                      className="text-xs font-semibold text-brand-600 hover:text-brand-700"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleApplyLoyalty}
+                    className="btn-outline w-full"
+                  >
+                    Redeem {Math.floor(loyaltyBalance / 100) * 100} points for GHS {Math.floor(loyaltyBalance / 100) * 10} off
+                  </button>
+                )}
+              </CheckoutCard>
+            )}
+
+            {/* Referral Code Card */}
+            <CheckoutCard
+              title="Referral Code"
+              description="Have a friend's referral code? Enter it for a discount."
+              icon={(
+                <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" />
+                </svg>
+              )}
+            >
+              {referralStatus === 'valid' ? (
+                <div className="flex items-center justify-between rounded-2xl bg-brand-50 px-4 py-3">
+                  <div>
+                    <p className="text-sm font-semibold text-brand-700">Code &ldquo;{referralCode}&rdquo; applied!</p>
+                    <p className="text-sm text-brand-600">-{formatPrice(referralDiscount)} discount</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setReferralCode(''); setReferralStatus(''); setReferralDiscount(0); }}
+                    className="text-xs font-semibold text-brand-600 hover:text-brand-700"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={referralCode}
+                    onChange={(e) => { setReferralCode(e.target.value.toUpperCase()); setReferralStatus(''); setReferralDiscount(0); }}
+                    placeholder="Enter code (e.g. ABC123XY)"
+                    className="input-field flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleValidateReferral}
+                    disabled={!referralCode.trim() || referralStatus === 'validating'}
+                    className="btn-outline shrink-0"
+                  >
+                    {referralStatus === 'validating' ? '...' : 'Apply'}
+                  </button>
+                </div>
+              )}
+              {referralStatus === 'invalid' && (
+                <p className="mt-2 text-sm text-brand-600">Invalid referral code. Please check and try again.</p>
+              )}
+            </CheckoutCard>
+
             <CheckoutCard
               title="Order summary"
               description={`${totalItems} item${totalItems !== 1 ? 's' : ''} in your cart.`}
@@ -838,9 +1008,21 @@ export default function CheckoutPage() {
                     <span className="font-semibold text-ink-900">{formatPrice(packagingCost)}</span>
                   </div>
                 )}
+                {loyaltyDiscount > 0 && (
+                  <div className="flex items-center justify-between border-t border-ink-100 pt-4">
+                    <span className="text-brand-600">Loyalty Discount</span>
+                    <span className="font-semibold text-brand-600">-{formatPrice(loyaltyDiscount)}</span>
+                  </div>
+                )}
+                {referralDiscount > 0 && (
+                  <div className="flex items-center justify-between border-t border-ink-100 pt-4">
+                    <span className="text-brand-600">Referral Discount</span>
+                    <span className="font-semibold text-brand-600">-{formatPrice(referralDiscount)}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between border-t border-ink-100 pt-4 text-2xl">
                   <span className="font-bold text-ink-900">Total</span>
-                  <span className="font-bold text-ink-900">{formatPrice(total)}</span>
+                  <span className="font-bold text-ink-900">{formatPrice(Math.max(0, total - loyaltyDiscount - referralDiscount))}</span>
                 </div>
               </div>
 
