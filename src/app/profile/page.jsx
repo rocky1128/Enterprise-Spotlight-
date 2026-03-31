@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
+import LocationMapPicker from '../../components/LocationMapPicker';
 import { getMyOrders } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getZoneById } from '../../lib/delivery';
@@ -28,8 +29,10 @@ export default function ProfilePage() {
     addItem,
     setCustomerInfo,
     savedAddresses,
+    saveAddress,
     removeSavedAddress,
     applySavedAddress,
+    restaurantLocation,
     savedMeals,
     applySavedMeal,
     removeSavedMeal,
@@ -45,6 +48,13 @@ export default function ProfilePage() {
   const [loyaltyBalance, setLoyaltyBalance] = useState(null);
   const [referralCode, setReferralCode] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [isAddingAddress, setIsAddingAddress] = useState(false);
+  const [addLabel, setAddLabel] = useState('Home');
+  const [addAddressText, setAddAddressText] = useState('');
+  const [addAddressLocation, setAddAddressLocation] = useState(null);
+  const [isAddressMapOpen, setIsAddressMapOpen] = useState(false);
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
+  const [addAddressError, setAddAddressError] = useState('');
 
   useRoutePrefetch(['/menu', '/cart', '/checkout', '/track', '/order']);
 
@@ -376,9 +386,21 @@ export default function ProfilePage() {
             <h2 className="text-sm font-bold text-ink-900">Saved places</h2>
             <p className="text-xs text-ink-500 mt-0.5">Your delivery addresses for one-tap checkout.</p>
           </div>
-          <Link href="/checkout" className="text-xs font-semibold text-brand-600 hover:text-brand-700 transition-colors">
-            Add new
-          </Link>
+          {!isAddingAddress && savedAddresses.length < 3 && (
+            <button
+              type="button"
+              onClick={() => {
+                setAddLabel('Home');
+                setAddAddressText('');
+                setAddAddressLocation(null);
+                setAddAddressError('');
+                setIsAddingAddress(true);
+              }}
+              className="text-xs font-semibold text-brand-600 hover:text-brand-700 transition-colors"
+            >
+              Add new
+            </button>
+          )}
         </div>
 
         {savedAddresses.length > 0 ? (
@@ -406,11 +428,128 @@ export default function ProfilePage() {
             })}
           </div>
         ) : (
-          <div className="rounded-xl bg-surface-50 p-4 text-sm text-ink-500 border border-ink-200/40">
-            Save an address during checkout and it will appear here.
+          !isAddingAddress && (
+            <div className="rounded-xl bg-surface-50 p-4 text-sm text-ink-500 border border-ink-200/40">
+              No saved addresses yet. Tap &ldquo;Add new&rdquo; to add one.
+            </div>
+          )
+        )}
+
+        {isAddingAddress && (
+          <div className="mt-3 space-y-3 animate-fade-in">
+            <div>
+              <p className="text-2xs font-semibold text-ink-500 uppercase tracking-wider mb-2">Label</p>
+              <div className="flex gap-2">
+                {['Home', 'Work', 'Other'].map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setAddLabel(option)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                      addLabel === option
+                        ? 'bg-brand-600 text-white'
+                        : 'bg-surface-100 text-ink-700 hover:bg-surface-200'
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-2xs font-semibold text-ink-500 uppercase tracking-wider mb-1.5">Address</p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={addAddressText}
+                  onChange={(e) => {
+                    setAddAddressText(e.target.value);
+                    if (addAddressLocation) setAddAddressLocation(null);
+                  }}
+                  placeholder="e.g. 14 Liberation Road, Accra"
+                  className="input-field flex-1"
+                />
+                <button
+                  type="button"
+                  onClick={() => setIsAddressMapOpen(true)}
+                  title="Pin on map"
+                  className="flex-shrink-0 px-3 py-2 rounded-xl bg-surface-100 hover:bg-surface-200 text-ink-600 transition-colors"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+                  </svg>
+                </button>
+              </div>
+              {addAddressLocation && (
+                <p className="text-2xs text-brand-600 mt-1 font-medium">Pinned on map</p>
+              )}
+            </div>
+
+            {addAddressError && (
+              <div className="alert-error">{addAddressError}</div>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isSavingAddress}
+                onClick={async () => {
+                  const text = addAddressText.trim();
+                  if (!text) {
+                    setAddAddressError('Please enter an address.');
+                    return;
+                  }
+                  setIsSavingAddress(true);
+                  setAddAddressError('');
+                  try {
+                    await saveAddress({
+                      label: addLabel,
+                      address: addAddressLocation?.fullAddress || text,
+                      latitude: addAddressLocation?.latitude || '',
+                      longitude: addAddressLocation?.longitude || '',
+                    });
+                    setIsAddingAddress(false);
+                    showToast('Address saved', 'success');
+                  } catch (err) {
+                    setAddAddressError(err.message || 'Could not save address.');
+                  } finally {
+                    setIsSavingAddress(false);
+                  }
+                }}
+                className="btn-green flex-1"
+              >
+                {isSavingAddress ? 'Saving...' : 'Save address'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsAddingAddress(false)}
+                className="btn-outline flex-1"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         )}
       </div>
+
+      {isAddressMapOpen && (
+        <LocationMapPicker
+          initialLocation={{
+            fullAddress: addAddressText,
+            latitude: addAddressLocation?.latitude,
+            longitude: addAddressLocation?.longitude,
+          }}
+          restaurantLocation={restaurantLocation}
+          onClose={() => setIsAddressMapOpen(false)}
+          onConfirm={(location) => {
+            setAddAddressText(location.fullAddress || location.label || addAddressText);
+            setAddAddressLocation(location);
+            setIsAddressMapOpen(false);
+          }}
+        />
+      )}
 
       <div className="card p-4">
         <div className="flex items-center justify-between gap-4 mb-3.5">

@@ -43,7 +43,7 @@ const defaultSchedule = {
 const defaultDetectedLocation = null;
 
 export function CartProvider({ children }) {
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
   const [items, setItems] = useState([]);
   const [orderType, setOrderType] = useState('delivery');
   const [customerInfo, setCustomerInfo] = useState(defaultCustomerInfo);
@@ -127,6 +127,26 @@ export function CartProvider({ children }) {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!accessToken) return undefined;
+    let isMounted = true;
+
+    fetch('/api/saved-addresses', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (isMounted && data?.addresses) {
+          setSavedAddresses(data.addresses);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, [accessToken]);
 
   useEffect(() => {
     setRouteDeliveryQuote(null);
@@ -305,7 +325,7 @@ export function CartProvider({ children }) {
     addItems(meal.items);
   }, [addItems]);
 
-  const saveAddress = useCallback(({ label, address, latitude = '', longitude = '' }) => {
+  const saveAddress = useCallback(async ({ label, address, latitude = '', longitude = '' }) => {
     const trimmedLabel = label.trim();
     const trimmedAddress = address.trim();
 
@@ -314,6 +334,41 @@ export function CartProvider({ children }) {
     }
 
     const zone = detectDeliveryZone(trimmedAddress);
+
+    if (accessToken) {
+      const response = await fetch('/api/saved-addresses', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          label: trimmedLabel,
+          address: trimmedAddress,
+          latitude,
+          longitude,
+          zoneId: zone.id,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Could not save address');
+      }
+
+      const nextAddress = data.address;
+      setSelectedAddressId(nextAddress.id);
+      setCustomerInfo((currentInfo) => ({
+        ...currentInfo,
+        address: trimmedAddress,
+        latitude,
+        longitude,
+      }));
+      setSavedAddresses((previousAddresses) => [nextAddress, ...previousAddresses].slice(0, 3));
+      return nextAddress;
+    }
+
     const nextAddress = {
       id: `${Date.now()}`,
       label: trimmedLabel,
@@ -332,12 +387,19 @@ export function CartProvider({ children }) {
     }));
     setSavedAddresses((previousAddresses) => [nextAddress, ...previousAddresses].slice(0, 6));
     return nextAddress;
-  }, []);
+  }, [accessToken]);
 
   const removeSavedAddress = useCallback((addressId) => {
     setSavedAddresses((previousAddresses) => previousAddresses.filter((address) => address.id !== addressId));
     setSelectedAddressId((currentId) => (currentId === addressId ? null : currentId));
-  }, []);
+
+    if (accessToken) {
+      fetch(`/api/saved-addresses?id=${encodeURIComponent(addressId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }).catch(() => {});
+    }
+  }, [accessToken]);
 
   const applySavedAddress = useCallback((addressId) => {
     const nextAddress = savedAddresses.find((address) => address.id === addressId);
