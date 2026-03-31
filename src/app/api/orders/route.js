@@ -96,10 +96,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const { accessToken, user } = await getAuthenticatedUser(request);
-
-  if (!user || !accessToken) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-  }
+  const isGuest = !user || !accessToken;
 
   const body = await request.json();
 
@@ -107,8 +104,18 @@ export async function POST(request) {
     return NextResponse.json({ message: 'Order items are required' }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  // Guest orders require name and phone at minimum
+  if (isGuest && (!body.customerName?.trim() || !body.customerPhone?.trim())) {
+    return NextResponse.json({ message: 'Name and phone are required for guest orders' }, { status: 400 });
+  }
+
+  // Use authenticated client if we have a token, otherwise use anon key (requires permissive RLS)
+  const supabase = createServerSupabaseClient(isGuest ? undefined : accessToken);
   const payload = buildOrderPayload(body);
+  if (isGuest) {
+    payload.notes = `[Guest] ${payload.notes}`;
+  }
+
   const { data, error } = await supabase
     .from('orders')
     .upsert(payload, { onConflict: 'id' })

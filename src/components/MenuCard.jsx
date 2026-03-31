@@ -4,21 +4,25 @@ import Image from 'next/image';
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { useSoldOut } from '../context/SoldOutContext';
 import { formatPrice } from '../lib/menu-data';
 
 export default function MenuCard({ item }) {
   const { items, addItem, updateQuantity, favoriteItems, toggleFavorite } = useCart();
   const { showToast } = useToast();
+  const { isSoldOut } = useSoldOut();
   const [imageError, setImageError] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
 
   const cartItem = items.find((currentItem) => currentItem.name === item.name);
   const quantity = cartItem?.quantity || 0;
+  const soldOut = isSoldOut(item.name);
   const isPlaceholderImage = item.image?.startsWith('/images/placeholders/');
   const showImage = Boolean(item.image) && !imageError && !isPlaceholderImage;
   const isFavorite = favoriteItems.includes(item.name);
 
   const handleAdd = () => {
+    if (soldOut) return;
     setIsAdding(true);
     addItem({ name: item.name, price: item.price, category: item.category });
     showToast(`${item.name} added to cart`, 'success');
@@ -31,9 +35,17 @@ export default function MenuCard({ item }) {
   };
 
   return (
-    <div className="card-hover group flex h-full min-w-0 flex-col">
+    <div className={`card-hover group flex h-full min-w-0 flex-col ${soldOut ? 'opacity-70' : ''}`}>
       {/* Image */}
       <div className="relative aspect-[1/1.02] bg-surface-100 overflow-hidden sm:aspect-[16/10]">
+        {/* Sold-out overlay */}
+        {soldOut && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-ink-900/40 backdrop-blur-[2px]">
+            <span className="rounded-full bg-ink-900 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white">
+              Sold out
+            </span>
+          </div>
+        )}
         {showImage ? (
           <Image
             src={item.image}
@@ -98,7 +110,11 @@ export default function MenuCard({ item }) {
         )}
 
         <div className="mt-auto pt-2.5 sm:pt-3">
-          {quantity === 0 ? (
+          {soldOut ? (
+            <div className="flex h-10 w-full items-center justify-center rounded-xl bg-ink-100 text-xs font-semibold text-ink-400">
+              Sold out
+            </div>
+          ) : quantity === 0 ? (
             <>
               <button
                 onClick={handleAdd}
