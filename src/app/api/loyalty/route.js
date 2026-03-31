@@ -3,8 +3,8 @@ import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/s
 
 export const dynamic = 'force-dynamic';
 
-// Points rate: 1 point per GHS 1 spent
-export const POINTS_PER_GHS = 1;
+// Points rate: 1 point per order placed
+export const POINTS_PER_ORDER = 1;
 // Redemption rate: 100 points = GHS 10 discount
 export const POINTS_REDEMPTION_RATE = 10; // GHS per 100 points
 export const POINTS_REDEMPTION_UNIT = 100; // points needed per unit
@@ -48,7 +48,7 @@ export async function POST(request) {
   const supabase = createServerSupabaseClient(accessToken);
 
   if (action === 'award') {
-    const pointsEarned = Math.floor(orderTotal * POINTS_PER_GHS);
+    const pointsEarned = POINTS_PER_ORDER;
 
     const { data: existing } = await supabase
       .from('loyalty_points')

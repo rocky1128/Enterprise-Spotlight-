@@ -204,7 +204,7 @@ export default function ProfilePage() {
           <p className="mt-1 text-xs text-ink-500">
             {loyaltyBalance !== null && loyaltyBalance >= 100
               ? `Worth GHS ${Math.floor(loyaltyBalance / 100) * 10} off`
-              : 'Earn 1 pt per GHS 1 spent'}
+              : 'Earn 1 point per order placed'}
           </p>
         </div>
 
