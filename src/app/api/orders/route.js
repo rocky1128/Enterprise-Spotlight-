@@ -11,6 +11,7 @@ const NO_STORE_HEADERS = {
 function buildOrderPayload(body) {
   const now = new Date().toISOString();
   const orderId = body.id || Date.now().toString();
+  const deliveryFee = Number(body.deliveryFee || 0);
   const orderItems = body.items.map((item) => ({
     name: item.name,
     price: item.price,
@@ -32,6 +33,7 @@ function buildOrderPayload(body) {
   if (body.customerLocation?.accuracy) noteSegments.push(`Location Accuracy: ${Math.round(Number(body.customerLocation.accuracy))}m`);
   if (body.paymentReference) noteSegments.push(`Ref: ${body.paymentReference}`);
   if (body.packagingCost > 0) noteSegments.push(`Packaging: ${body.packaging} x${body.packagingQuantity || 0} (GHS ${body.packagingCost})`);
+  if (deliveryFee > 0) noteSegments.push(`Delivery Fee: GHS ${deliveryFee.toFixed(2)}`);
   if (body.paymentMethod) noteSegments.push(`Payment: ${body.paymentMethod}`);
 
   return {
@@ -57,7 +59,15 @@ function buildOrderPayload(body) {
     ready_at: null,
     completed_at: null,
     version: 1,
-    adjustments: [],
+    adjustments: deliveryFee > 0
+      ? [{
+          type: 'delivery_fee',
+          amount: deliveryFee,
+          source: 'checkout',
+          label: body.zoneName || '',
+          timestamp: now,
+        }]
+      : [],
     approval: null,
     due_amount: null,
     refund_due: null,
