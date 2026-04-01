@@ -71,6 +71,8 @@ export async function GET(request, { params }) {
       .from('rider_assignments')
       .select('*')
       .eq('order_id', params.id)
+      .order('assigned_at', { ascending: false })
+      .limit(1)
       .maybeSingle(),
     supabase
       .from('rider_presence')
