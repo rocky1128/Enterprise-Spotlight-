@@ -451,6 +451,7 @@ export default function CheckoutPage() {
         packaging: packaging.type,
         packagingCost,
         packagingQuantity,
+        deliveryFee: orderType === 'delivery' ? deliveryFee : 0,
         orderType: orderType === 'pickup' ? 'in-person' : 'online',
         scheduleLabel,
         zoneName: orderType === 'delivery' ? deliveryZone.name : 'Pickup',
