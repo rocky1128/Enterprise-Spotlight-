@@ -1,20 +1,128 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getOrderById, confirmOrderPayment, getOrderTracking } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getCustomerOrderProgress } from '../../lib/order-status';
 import { initiatePayment, generateReference } from '../../lib/paystack';
+import { getMapboxAccessToken, getMapboxStyleUrl } from '../../lib/mapbox';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
+const MAPBOX_GL_JS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js';
+const MAPBOX_GL_CSS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css';
+const DEFAULT_CENTER = { latitude: 5.6037, longitude: -0.1870 };
+const RESTAURANT_POINT = {
+  latitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LATITUDE || 0),
+  longitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LONGITUDE || 0),
+};
+
+let mapAssetsPromise = null;
+
 function readNoteSegment(notes = '', label) {
   const segment = notes.split('|').map((part) => part.trim()).find((part) => part.startsWith(`${label}:`));
   return segment ? segment.replace(`${label}:`, '').trim() : '';
+}
+
+function parseCoordinateSegment(notes = '') {
+  const coords = readNoteSegment(notes, 'Coords');
+  if (!coords) return null;
+
+  const [latitude, longitude] = coords.split(',').map((value) => Number(value.trim()));
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null;
+  }
+
+  return { latitude, longitude };
+}
+
+function toLatLng(location) {
+  const latitude = Number(location?.latitude);
+  const longitude = Number(location?.longitude);
+
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null;
+  }
+
+  return { latitude, longitude };
+}
+
+function createMarkerElement(color, border, size = 18) {
+  const el = document.createElement('div');
+  el.style.cssText = `width:${size}px;height:${size}px;border-radius:999px;background:${color};border:3px solid ${border};box-shadow:0 6px 18px rgba(11,16,32,0.18);`;
+  return el;
+}
+
+function buildOsmStyle() {
+  return {
+    version: 8,
+    sources: {
+      osm: {
+        type: 'raster',
+        tiles: [
+          'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+          'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
+          'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        ],
+        tileSize: 256,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxzoom: 19,
+      },
+    },
+    layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm', paint: {} }],
+  };
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${src}"]`);
+    if (existing) {
+      if (existing.dataset.loaded === 'true') {
+        resolve();
+        return;
+      }
+
+      existing.addEventListener('load', resolve, { once: true });
+      existing.addEventListener('error', () => reject(new Error('Could not load the live map.')), { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => {
+      script.dataset.loaded = 'true';
+      resolve();
+    };
+    script.onerror = () => reject(new Error('Could not load the live map.'));
+    document.body.appendChild(script);
+  });
+}
+
+function loadMapAssets() {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (window.mapboxgl) return Promise.resolve({ mapboxgl: window.mapboxgl });
+
+  if (!mapAssetsPromise) {
+    mapAssetsPromise = new Promise((resolve, reject) => {
+      if (!document.querySelector(`link[href="${MAPBOX_GL_CSS_URL}"]`)) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = MAPBOX_GL_CSS_URL;
+        document.head.appendChild(link);
+      }
+
+      loadScript(MAPBOX_GL_JS_URL)
+        .then(() => resolve({ mapboxgl: window.mapboxgl }))
+        .catch(reject);
+    });
+  }
+
+  return mapAssetsPromise;
 }
 
 function formatTimeAgo(isoString) {
@@ -30,6 +138,164 @@ function formatTimeAgo(isoString) {
 function buildLocationLink(liveLocation) {
   if (!liveLocation?.latitude || !liveLocation?.longitude) return '';
   return `https://www.google.com/maps/search/?api=1&query=${liveLocation.latitude},${liveLocation.longitude}`;
+}
+
+function EmbeddedLiveMap({ tracking, customerPoint }) {
+  const mapContainerRef = useRef(null);
+  const mapRef = useRef(null);
+  const riderMarkerRef = useRef(null);
+  const customerMarkerRef = useRef(null);
+  const restaurantMarkerRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState('');
+
+  const riderPoint = toLatLng(tracking?.liveLocation);
+  const deliveryPoint = toLatLng(customerPoint);
+  const restaurantPoint = toLatLng(RESTAURANT_POINT);
+  const shouldShowMap = Boolean(riderPoint || deliveryPoint || restaurantPoint);
+
+  useEffect(() => {
+    if (!shouldShowMap) return undefined;
+    isMountedRef.current = true;
+
+    loadMapAssets()
+      .then(({ mapboxgl }) => {
+        if (!isMountedRef.current || !mapContainerRef.current || !mapboxgl || mapRef.current) return;
+
+        const token = getMapboxAccessToken();
+        if (token) {
+          mapboxgl.accessToken = token;
+        }
+
+        const initialPoint = riderPoint || deliveryPoint || restaurantPoint || DEFAULT_CENTER;
+        const map = new mapboxgl.Map({
+          container: mapContainerRef.current,
+          style: token ? getMapboxStyleUrl() : buildOsmStyle(),
+          center: [initialPoint.longitude, initialPoint.latitude],
+          zoom: riderPoint && deliveryPoint ? 12 : 14,
+        });
+
+        map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+
+        map.on('load', () => {
+          if (!isMountedRef.current) return;
+          setMapReady(true);
+        });
+
+        mapRef.current = map;
+      })
+      .catch((error) => {
+        if (isMountedRef.current) {
+          setMapError(error.message || 'Could not load the live map.');
+        }
+      });
+
+    return () => {
+      isMountedRef.current = false;
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+    };
+  }, [shouldShowMap, riderPoint?.latitude, riderPoint?.longitude, deliveryPoint?.latitude, deliveryPoint?.longitude, restaurantPoint?.latitude, restaurantPoint?.longitude]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !window.mapboxgl) return;
+
+    const points = [];
+
+    if (restaurantPoint) {
+      if (!restaurantMarkerRef.current) {
+        restaurantMarkerRef.current = new window.mapboxgl.Marker({ element: createMarkerElement('#34C759', '#1A1A2E', 16) })
+          .setPopup(new window.mapboxgl.Popup({ offset: 12 }).setText('Restaurant'))
+          .addTo(map);
+      }
+      restaurantMarkerRef.current.setLngLat([restaurantPoint.longitude, restaurantPoint.latitude]);
+      points.push([restaurantPoint.longitude, restaurantPoint.latitude]);
+    }
+
+    if (deliveryPoint) {
+      if (!customerMarkerRef.current) {
+        customerMarkerRef.current = new window.mapboxgl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff', 18) })
+          .setPopup(new window.mapboxgl.Popup({ offset: 12 }).setText('Delivery address'))
+          .addTo(map);
+      }
+      customerMarkerRef.current.setLngLat([deliveryPoint.longitude, deliveryPoint.latitude]);
+      points.push([deliveryPoint.longitude, deliveryPoint.latitude]);
+    }
+
+    if (riderPoint) {
+      if (!riderMarkerRef.current) {
+        riderMarkerRef.current = new window.mapboxgl.Marker({ element: createMarkerElement('#2563EB', '#ffffff', 20) })
+          .setPopup(new window.mapboxgl.Popup({ offset: 12 }).setText('Rider live location'))
+          .addTo(map);
+      }
+      riderMarkerRef.current.setLngLat([riderPoint.longitude, riderPoint.latitude]);
+      points.push([riderPoint.longitude, riderPoint.latitude]);
+    }
+
+    if (points.length === 1) {
+      map.easeTo({ center: points[0], zoom: 15, duration: 800 });
+      return;
+    }
+
+    if (points.length > 1) {
+      const bounds = new window.mapboxgl.LngLatBounds(points[0], points[0]);
+      points.slice(1).forEach((point) => bounds.extend(point));
+      map.fitBounds(bounds, { padding: 48, duration: 800, maxZoom: 15 });
+    }
+  }, [riderPoint?.latitude, riderPoint?.longitude, deliveryPoint?.latitude, deliveryPoint?.longitude, restaurantPoint?.latitude, restaurantPoint?.longitude]);
+
+  if (!shouldShowMap) {
+    return null;
+  }
+
+  return (
+    <div className="mt-4 overflow-hidden rounded-2xl border border-ink-200/70 bg-surface-50">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-ink-200/60">
+        <div>
+          <p className="text-sm font-semibold text-ink-900">Live map</p>
+          <p className="text-xs text-ink-500 mt-0.5">Track the rider’s latest reported position.</p>
+        </div>
+        {tracking?.liveLocation && <span className="badge-success">Live</span>}
+      </div>
+
+      <div className="relative h-[260px] w-full bg-surface-100">
+        <div ref={mapContainerRef} className="h-full w-full" />
+        {!mapReady && !mapError && (
+          <div className="absolute inset-0 flex items-center justify-center bg-surface-100/90">
+            <div className="w-7 h-7 spinner" />
+          </div>
+        )}
+        {mapError && (
+          <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-ink-500 bg-surface-100/95">
+            {mapError}
+          </div>
+        )}
+      </div>
+
+      <div className="px-4 py-3 grid grid-cols-1 gap-2 text-xs text-ink-500 sm:grid-cols-3">
+        <span className="flex items-center gap-2">
+          <span className="inline-block w-3 h-3 rounded-full bg-blue-600 border-2 border-white shadow-sm" />
+          Rider
+        </span>
+        {deliveryPoint && (
+          <span className="flex items-center gap-2">
+            <span className="inline-block w-3 h-3 rounded-full bg-[#FF3B30] border-2 border-white shadow-sm" />
+            Delivery point
+          </span>
+        )}
+        {restaurantPoint && (
+          <span className="flex items-center gap-2">
+            <span className="inline-block w-3 h-3 rounded-full bg-[#34C759] border-2 border-[#1A1A2E] shadow-sm" />
+            Restaurant
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function StatusSplash({ progress }) {
@@ -154,7 +420,7 @@ function LiveTrackingCard({ tracking }) {
         {tracking.rider?.name && <p>Rider: {tracking.rider.name}</p>}
         {tracking.liveLocation?.updatedAt && <p>Last location update: {formatTimeAgo(tracking.liveLocation.updatedAt)}</p>}
       </div>
-
+      
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {tracking.rider?.phone && (
           <a href={`tel:${tracking.rider.phone}`} className="btn-outline w-full text-center block">
@@ -359,6 +625,7 @@ function OrderContent() {
   const isPaid = progress.state !== 'pending_payment';
   const scheduleLabel = readNoteSegment(order.notes, 'Schedule');
   const zoneLabel = readNoteSegment(order.notes, 'Zone');
+  const customerPoint = parseCoordinateSegment(order.notes);
   const shouldShowTracking = !progress.isPickupOrder && progress.state !== 'pending_payment';
 
   return (
@@ -391,7 +658,12 @@ function OrderContent() {
         </div>
       </div>
 
-      {shouldShowTracking && <LiveTrackingCard tracking={tracking} />}
+      {shouldShowTracking && (
+        <div className="mb-3">
+          <LiveTrackingCard tracking={tracking} />
+          <EmbeddedLiveMap tracking={tracking} customerPoint={customerPoint} />
+        </div>
+      )}
 
       {order.status === 'pending_payment' && (
         <div className="card p-4 mb-3">
