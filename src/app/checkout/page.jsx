@@ -611,42 +611,6 @@ export default function CheckoutPage() {
                 </button>
               </div>
 
-              <div className={`mt-4 rounded-[24px] border p-4 ${
-                hasConfirmedDeliveryPin
-                  ? 'border-brand-200 bg-brand-50/60'
-                  : 'border-amber-200 bg-amber-50'
-              }`}>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-ink-900">
-                      {hasConfirmedDeliveryPin ? 'Exact pin confirmed' : 'Exact pin required'}
-                    </p>
-                    <p className="mt-1 text-sm text-ink-600">
-                      {hasConfirmedDeliveryPin
-                        ? 'Your delivery fee and rider route will use the confirmed map pin.'
-                        : 'Search or detect the address first, then confirm the exact gate or entrance on the map.'}
-                    </p>
-                    {(customerInfo.locationSource || locationAccuracyLabel) && (
-                      <p className="mt-2 text-xs text-ink-500">
-                        {customerInfo.locationSource
-                          ? `Source: ${customerInfo.locationSource.replace(/_/g, ' ')}`
-                          : 'Source ready'}
-                        {locationAccuracyLabel ? ` • GPS accuracy: ${locationAccuracyLabel}` : ''}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsMapPickerOpen(true)}
-                    className={`rounded-full px-4 py-2 text-sm font-semibold ${
-                      hasConfirmedDeliveryPin ? 'border border-brand-200 bg-white text-brand-600' : 'bg-brand-500 text-white'
-                    }`}
-                  >
-                    {hasConfirmedDeliveryPin ? 'Adjust pin' : 'Confirm pin'}
-                  </button>
-                </div>
-              </div>
-
               <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
                 <button
                   type="button"
