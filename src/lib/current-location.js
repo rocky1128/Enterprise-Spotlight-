@@ -20,7 +20,7 @@ export function detectBestCurrentPosition(options = {}) {
   const {
     targetAccuracy = 50,
     timeoutMs = 15000,
-    minimumAcceptedAccuracy = 200,
+    minimumAcceptedAccuracy = 500,
     onProgress,
   } = options;
 
@@ -107,7 +107,7 @@ export function detectBestCurrentPosition(options = {}) {
       {
         enableHighAccuracy: true,
         timeout: timeoutMs,
-        maximumAge: 60000,
+        maximumAge: 5000,
       },
     );
 

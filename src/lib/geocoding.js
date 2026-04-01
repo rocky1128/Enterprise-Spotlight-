@@ -168,9 +168,11 @@ async function searchMapboxSuggestions(query) {
 async function reverseMapboxLocation(latitude, longitude) {
   const data = await mapboxClientRequest(`/geocoding/v5/mapbox.places/${longitude},${latitude}.json`, {
     params: {
-      types: 'address,place,neighborhood,locality',
+      types: 'address,neighborhood,locality,place',
       limit: 1,
       language: 'en',
+      country: GHANA_COUNTRY_CODE,
+      proximity: `${longitude},${latitude}`,
     },
   });
   const match = data.features?.[0];
