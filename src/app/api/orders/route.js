@@ -24,6 +24,12 @@ function buildOrderPayload(body) {
   if (body.scheduleLabel) noteSegments.push(`Schedule: ${body.scheduleLabel}`);
   if (body.zoneName) noteSegments.push(`Zone: ${body.zoneName}`);
   if (body.addressLabel) noteSegments.push(`Address: ${body.addressLabel}`);
+  if (body.customerLocation?.latitude && body.customerLocation?.longitude) {
+    noteSegments.push(`Coords: ${body.customerLocation.latitude},${body.customerLocation.longitude}`);
+  }
+  if (body.customerLocation?.confirmed) noteSegments.push('Pin: confirmed');
+  if (body.customerLocation?.source) noteSegments.push(`Location Source: ${body.customerLocation.source}`);
+  if (body.customerLocation?.accuracy) noteSegments.push(`Location Accuracy: ${Math.round(Number(body.customerLocation.accuracy))}m`);
   if (body.paymentReference) noteSegments.push(`Ref: ${body.paymentReference}`);
   if (body.packagingCost > 0) noteSegments.push(`Packaging: ${body.packaging} x${body.packagingQuantity || 0} (GHS ${body.packagingCost})`);
   if (body.paymentMethod) noteSegments.push(`Payment: ${body.paymentMethod}`);

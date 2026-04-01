@@ -33,6 +33,21 @@ const PAYMENT_OPTIONS = [
   },
 ];
 
+function hasCoordinates(location = {}) {
+  return location?.latitude !== undefined
+    && location?.longitude !== undefined
+    && location?.latitude !== null
+    && location?.longitude !== null
+    && `${location.latitude}` !== ''
+    && `${location.longitude}` !== '';
+}
+
+function formatAccuracyMeters(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return '';
+  return `${Math.round(numeric)}m`;
+}
+
 function CheckoutCard({ title, description, icon, action, children }) {
   return (
     <div className="rounded-[30px] border border-ink-200/80 bg-white p-5 shadow-card sm:p-6">
@@ -184,7 +199,10 @@ export default function CheckoutPage() {
   const contactName = customerInfo.name || profile?.full_name || '';
   const contactPhone = customerInfo.phone || profile?.phone || '';
   const deliveryAddress = customerInfo.address || detectedLocation?.fullAddress || '';
-  const canProceedFromLocation = orderType === 'pickup' || Boolean(deliveryAddress.trim());
+  const hasDeliveryCoordinates = hasCoordinates(customerInfo);
+  const hasConfirmedDeliveryPin = Boolean(customerInfo.locationConfirmed) && hasDeliveryCoordinates;
+  const canProceedFromLocation = orderType === 'pickup' || hasConfirmedDeliveryPin;
+  const locationAccuracyLabel = formatAccuracyMeters(customerInfo.locationAccuracy ?? detectedLocation?.accuracy);
 
   useRoutePrefetch(['/cart', '/menu', '/order', '/track']);
 
@@ -308,9 +326,13 @@ export default function CheckoutPage() {
     updateCustomerAddress(suggestion.fullAddress || suggestion.label, {
       latitude: suggestion.latitude,
       longitude: suggestion.longitude,
+    }, {
+      source: 'search_suggestion',
     });
     setAddressSuggestions([]);
     setAddressSearchError('');
+    setLocationStatus('Address found. Confirm the exact pin on the map to continue.');
+    setIsMapPickerOpen(true);
   };
 
   const handleUseCurrentLocation = async () => {
@@ -332,9 +354,13 @@ export default function CheckoutPage() {
       updateCustomerAddress(location.fullAddress || location.label, {
         latitude: location.latitude,
         longitude: location.longitude,
+      }, {
+        source: 'current_location',
+        accuracy: location.accuracy,
       });
       setAddressSuggestions([]);
-      setLocationStatus('Location found');
+      setLocationStatus('Location found. Confirm the exact pin on the map to continue.');
+      setIsMapPickerOpen(true);
     } catch (error) {
       setAddressSearchError(error.message || 'Could not detect your address.');
       setLocationStatus('');
@@ -345,7 +371,7 @@ export default function CheckoutPage() {
 
   const handleContinueToPayment = () => {
     if (!canProceedFromLocation) {
-      setErrors({ address: 'Confirm the delivery location before continuing.' });
+      setErrors({ address: 'Confirm the exact delivery pin on the map before continuing.' });
       return;
     }
 
@@ -368,6 +394,8 @@ export default function CheckoutPage() {
 
     if (orderType === 'delivery' && !customerInfo.address.trim()) {
       nextErrors.address = 'Delivery address is required';
+    } else if (orderType === 'delivery' && !hasConfirmedDeliveryPin) {
+      nextErrors.address = 'Confirm the exact delivery pin on the map before placing the order';
     }
 
     if (!selectedPaymentOption?.enabled) {
@@ -409,6 +437,15 @@ export default function CheckoutPage() {
         customerPhone: normalizedPhone,
         deliveryAddress: orderType === 'delivery' ? customerInfo.address.trim() : null,
         notes: [customerInfo.notes.trim(), ...discountNotes].filter(Boolean).join(' | '),
+        customerLocation: orderType === 'delivery' && hasDeliveryCoordinates
+          ? {
+              latitude: customerInfo.latitude,
+              longitude: customerInfo.longitude,
+              confirmed: hasConfirmedDeliveryPin,
+              source: customerInfo.locationSource || '',
+              accuracy: customerInfo.locationAccuracy,
+            }
+          : null,
         paymentReference,
         paymentMethod,
         packaging: packaging.type,
@@ -551,7 +588,10 @@ export default function CheckoutPage() {
                   <input
                     type="text"
                     value={customerInfo.address}
-                    onChange={(event) => updateCustomerAddress(event.target.value)}
+                    onChange={(event) => {
+                      setLocationStatus('');
+                      updateCustomerAddress(event.target.value);
+                    }}
                     placeholder="Search preferred location"
                     className="input-field !h-16 !rounded-full !border !border-ink-200/80 !bg-white !px-6 !text-lg !shadow-none"
                     autoComplete="street-address"
@@ -568,6 +608,42 @@ export default function CheckoutPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 9.25a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
                   </svg>
                 </button>
+              </div>
+
+              <div className={`mt-4 rounded-[24px] border p-4 ${
+                hasConfirmedDeliveryPin
+                  ? 'border-brand-200 bg-brand-50/60'
+                  : 'border-amber-200 bg-amber-50'
+              }`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-ink-900">
+                      {hasConfirmedDeliveryPin ? 'Exact pin confirmed' : 'Exact pin required'}
+                    </p>
+                    <p className="mt-1 text-sm text-ink-600">
+                      {hasConfirmedDeliveryPin
+                        ? 'Your delivery fee and rider route will use the confirmed map pin.'
+                        : 'Search or detect the address first, then confirm the exact gate or entrance on the map.'}
+                    </p>
+                    {(customerInfo.locationSource || locationAccuracyLabel) && (
+                      <p className="mt-2 text-xs text-ink-500">
+                        {customerInfo.locationSource
+                          ? `Source: ${customerInfo.locationSource.replace(/_/g, ' ')}`
+                          : 'Source ready'}
+                        {locationAccuracyLabel ? ` • GPS accuracy: ${locationAccuracyLabel}` : ''}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsMapPickerOpen(true)}
+                    className={`rounded-full px-4 py-2 text-sm font-semibold ${
+                      hasConfirmedDeliveryPin ? 'border border-brand-200 bg-white text-brand-600' : 'bg-brand-500 text-white'
+                    }`}
+                  >
+                    {hasConfirmedDeliveryPin ? 'Adjust pin' : 'Confirm pin'}
+                  </button>
+                </div>
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
@@ -703,9 +779,14 @@ export default function CheckoutPage() {
               </p>
               <p className="mt-4 text-base text-ink-700">{serviceBranch}</p>
               {orderType === 'delivery' && (
-                <p className="mt-2 text-sm text-ink-500">
-                  {isResolvingDeliveryQuote ? 'Refreshing delivery quote...' : deliveryZone.eta || deliveryZone.name}
-                </p>
+                <>
+                  <p className="mt-2 text-sm text-ink-500">
+                    {isResolvingDeliveryQuote ? 'Refreshing delivery quote...' : deliveryZone.eta || deliveryZone.name}
+                  </p>
+                  <p className={`mt-2 text-sm font-medium ${hasConfirmedDeliveryPin ? 'text-brand-600' : 'text-amber-700'}`}>
+                    {hasConfirmedDeliveryPin ? 'Exact map pin confirmed' : 'Exact map pin still needs confirmation'}
+                  </p>
+                </>
               )}
             </CheckoutCard>
 
@@ -1074,10 +1155,14 @@ export default function CheckoutPage() {
             updateCustomerAddress(location.fullAddress || location.label, {
               latitude: location.latitude,
               longitude: location.longitude,
+            }, {
+              confirmed: true,
+              source: 'map_pin',
             });
             setDetectedLocation(location);
             setAddressSuggestions([]);
             setAddressSearchError('');
+            setLocationStatus('Exact pin confirmed');
             setIsMapPickerOpen(false);
           }}
         />

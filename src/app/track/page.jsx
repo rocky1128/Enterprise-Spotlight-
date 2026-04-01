@@ -228,7 +228,8 @@ export default function TrackPage() {
             });
             const phoneQuery = guestOrderPhoneMap[order.id] ? `&phone=${encodeURIComponent(guestOrderPhoneMap[order.id])}` : '';
             const tracking = trackingMap[order.id];
-            const status = getCustomerOrderProgress(order, tracking?.assignment);
+            const effectiveOrder = tracking?.order || order;
+            const status = getCustomerOrderProgress(effectiveOrder, tracking?.assignment);
             const liveMapUrl = buildLiveMapUrl(tracking?.liveLocation);
 
             return (

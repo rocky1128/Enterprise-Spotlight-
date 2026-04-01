@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getOrderById, confirmOrderPayment, getOrderTracking } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
-import { getCustomerOrderProgress, normalizeOrder } from '../../lib/order-status';
+import { getCustomerOrderProgress } from '../../lib/order-status';
 import { initiatePayment, generateReference } from '../../lib/paystack';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
@@ -192,8 +192,11 @@ function OrderContent() {
     const refreshTracking = async () => {
       try {
         const trackingData = await getOrderTracking(orderId, trackingOptions);
+        setOrder(trackingData?.order || null);
         setTracking(trackingData);
       } catch {
+        const fallbackOrder = await getOrderById(orderId, trackingOptions).catch(() => null);
+        setOrder(fallbackOrder);
         setTracking(null);
       }
     };
@@ -204,12 +207,7 @@ function OrderContent() {
       }
 
       try {
-        const [orderData, trackingData] = await Promise.all([
-          getOrderById(orderId, trackingOptions),
-          getOrderTracking(orderId, trackingOptions).catch(() => null),
-        ]);
-        setOrder(orderData);
-        setTracking(trackingData);
+        await refreshTracking();
       } catch {
         if (showInitialLoader) {
           setOrder(null);
@@ -249,10 +247,8 @@ function OrderContent() {
             table: 'orders',
             filter: `id=eq.${orderId}`,
           },
-          (payload) => {
-            if (payload.new) {
-              setOrder(normalizeOrder(payload.new));
-            }
+          () => {
+            refreshTracking();
           },
         )
         .subscribe();

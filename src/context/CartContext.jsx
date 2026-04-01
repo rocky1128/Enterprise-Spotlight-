@@ -15,12 +15,24 @@ function createStorageKey(baseKey, userId) {
   return `${baseKey}_${userId || 'guest'}`;
 }
 
+function hasCoordinates(location = {}) {
+  return location.latitude !== undefined
+    && location.longitude !== undefined
+    && location.latitude !== null
+    && location.longitude !== null
+    && `${location.latitude}` !== ''
+    && `${location.longitude}` !== '';
+}
+
 const defaultCustomerInfo = {
   name: '',
   phone: '',
   address: '',
   latitude: '',
   longitude: '',
+  locationConfirmed: false,
+  locationSource: '',
+  locationAccuracy: null,
   notes: '',
 };
 
@@ -364,6 +376,9 @@ export function CartProvider({ children }) {
         address: trimmedAddress,
         latitude,
         longitude,
+        locationConfirmed: hasCoordinates({ latitude, longitude }),
+        locationSource: hasCoordinates({ latitude, longitude }) ? 'saved_address' : '',
+        locationAccuracy: null,
       }));
       setSavedAddresses((previousAddresses) => [nextAddress, ...previousAddresses].slice(0, 3));
       return nextAddress;
@@ -384,6 +399,9 @@ export function CartProvider({ children }) {
       address: trimmedAddress,
       latitude,
       longitude,
+      locationConfirmed: hasCoordinates({ latitude, longitude }),
+      locationSource: hasCoordinates({ latitude, longitude }) ? 'saved_address' : '',
+      locationAccuracy: null,
     }));
     setSavedAddresses((previousAddresses) => [nextAddress, ...previousAddresses].slice(0, 6));
     return nextAddress;
@@ -406,22 +424,32 @@ export function CartProvider({ children }) {
 
     if (!nextAddress) return;
 
+    const confirmed = hasCoordinates(nextAddress);
+
     setSelectedAddressId(nextAddress.id);
     setCustomerInfo((currentInfo) => ({
       ...currentInfo,
       address: nextAddress.address,
       latitude: nextAddress.latitude || '',
       longitude: nextAddress.longitude || '',
+      locationConfirmed: confirmed,
+      locationSource: confirmed ? 'saved_address' : '',
+      locationAccuracy: null,
     }));
   }, [savedAddresses]);
 
-  const updateCustomerAddress = useCallback((address, location = {}) => {
+  const updateCustomerAddress = useCallback((address, location = {}, options = {}) => {
+    const hasExactCoordinates = hasCoordinates(location);
+
     setSelectedAddressId(null);
     setCustomerInfo((currentInfo) => ({
       ...currentInfo,
       address,
       latitude: location.latitude || '',
       longitude: location.longitude || '',
+      locationConfirmed: Boolean(options.confirmed) && hasExactCoordinates,
+      locationSource: hasExactCoordinates ? (options.source || '') : '',
+      locationAccuracy: Number.isFinite(Number(options.accuracy)) ? Number(options.accuracy) : null,
     }));
   }, []);
 
@@ -451,6 +479,9 @@ export function CartProvider({ children }) {
       address: detectedLocation.fullAddress,
       latitude: detectedLocation.latitude || '',
       longitude: detectedLocation.longitude || '',
+      locationConfirmed: false,
+      locationSource: hasCoordinates(detectedLocation) ? 'current_location' : '',
+      locationAccuracy: detectedLocation.accuracy ?? null,
     }));
   }, [detectedLocation]);
 

@@ -140,6 +140,9 @@ export default function Header() {
       updateCustomerAddress(location.fullAddress || location.label, {
         latitude: location.latitude,
         longitude: location.longitude,
+      }, {
+        source: 'current_location',
+        accuracy: location.accuracy,
       });
       setLocationStatus('Location updated');
       setIsLocationMenuOpen(false);
@@ -348,6 +351,9 @@ export default function Header() {
             updateCustomerAddress(location.fullAddress || location.label, {
               latitude: location.latitude,
               longitude: location.longitude,
+            }, {
+              confirmed: true,
+              source: 'map_pin',
             });
             setLocationError('');
             setLocationStatus('Location updated');
