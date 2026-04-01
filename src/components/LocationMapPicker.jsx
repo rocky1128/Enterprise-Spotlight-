@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { getAtlasProxyBaseUrl, getAtlasTileset } from '../lib/atlas';
+import { getMapboxAccessToken, getMapboxStyleUrl, mapboxClientRequest } from '../lib/mapbox';
 import { reverseGeocodeLocation } from '../lib/geocoding';
 
-const MAPLIBRE_JS_URL = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
-const MAPLIBRE_CSS_URL = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+const MAPBOX_GL_JS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js';
+const MAPBOX_GL_CSS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css';
 const DEFAULT_CENTER = { latitude: 5.6037, longitude: -0.1870 };
 const EMPTY_ROUTE_GEOJSON = {
   type: 'Feature',
@@ -19,15 +19,23 @@ function loadScript(src) {
   return new Promise((resolve, reject) => {
     const existing = document.querySelector(`script[src="${src}"]`);
     if (existing) {
-      if (existing.dataset.loaded === 'true') { resolve(); return; }
+      if (existing.dataset.loaded === 'true') {
+        resolve();
+        return;
+      }
+
       existing.addEventListener('load', resolve, { once: true });
       existing.addEventListener('error', () => reject(new Error('Could not load map tools.')), { once: true });
       return;
     }
+
     const script = document.createElement('script');
     script.src = src;
     script.async = true;
-    script.onload = () => { script.dataset.loaded = 'true'; resolve(); };
+    script.onload = () => {
+      script.dataset.loaded = 'true';
+      resolve();
+    };
     script.onerror = () => reject(new Error('Could not load map tools.'));
     document.body.appendChild(script);
   });
@@ -35,28 +43,32 @@ function loadScript(src) {
 
 function loadMapAssets() {
   if (typeof window === 'undefined') return Promise.resolve(null);
-  if (window.maplibregl) return Promise.resolve({ maplibregl: window.maplibregl });
+  if (window.mapboxgl) return Promise.resolve({ mapboxgl: window.mapboxgl });
 
   if (!mapAssetsPromise) {
     mapAssetsPromise = new Promise((resolve, reject) => {
-      if (!document.querySelector(`link[href="${MAPLIBRE_CSS_URL}"]`)) {
+      if (!document.querySelector(`link[href="${MAPBOX_GL_CSS_URL}"]`)) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = MAPLIBRE_CSS_URL;
+        link.href = MAPBOX_GL_CSS_URL;
         document.head.appendChild(link);
       }
-      loadScript(MAPLIBRE_JS_URL)
-        .then(() => resolve({ maplibregl: window.maplibregl }))
+
+      loadScript(MAPBOX_GL_JS_URL)
+        .then(() => resolve({ mapboxgl: window.mapboxgl }))
         .catch(reject);
     });
   }
+
   return mapAssetsPromise;
 }
 
 function toLatLng(location) {
   const lat = Number(location?.latitude);
   const lng = Number(location?.longitude);
+
   if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+
   return { latitude: lat, longitude: lng };
 }
 
@@ -66,9 +78,6 @@ function createMarkerElement(color, border) {
   return el;
 }
 
-/**
- * OpenStreetMap raster style — always works, no API key needed.
- */
 function buildOsmStyle() {
   return {
     version: 8,
@@ -89,75 +98,34 @@ function buildOsmStyle() {
   };
 }
 
-/**
- * Atlas vector style — only used when Atlas server is confirmed reachable.
- * Built following the Atlas SDK reference:
- * https://github.com/Augani/atlas/blob/main/website/docs/sdk/javascript.md
- */
-function buildAtlasStyle(atlasBaseUrl, tileset) {
-  return {
-    version: 8,
-    glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
-    sprite: 'https://protomaps.github.io/basemaps-assets/sprites/v4/light',
-    sources: {
-      atlas: {
-        type: 'vector',
-        url: `${atlasBaseUrl}/v1/tiles/${tileset}/tilejson.json`,
-      },
-    },
-    layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#f8f4f0' } },
-      { id: 'water', type: 'fill', source: 'atlas', 'source-layer': 'water', paint: { 'fill-color': '#a8d8ea' } },
-      { id: 'buildings', type: 'fill', source: 'atlas', 'source-layer': 'buildings', paint: { 'fill-color': '#e8e0d8', 'fill-opacity': 0.8 } },
-      { id: 'roads-minor', type: 'line', source: 'atlas', 'source-layer': 'roads', filter: ['!=', ['get', 'highway'], 'primary'], paint: { 'line-color': '#ffffff', 'line-width': 1.5 } },
-      { id: 'roads-major', type: 'line', source: 'atlas', 'source-layer': 'roads', filter: ['==', ['get', 'highway'], 'primary'], paint: { 'line-color': '#ffffff', 'line-width': 3 } },
-      { id: 'labels', type: 'symbol', source: 'atlas', 'source-layer': 'places', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12 } },
-    ],
-  };
-}
-
-/**
- * Check if Atlas is reachable (with a fast timeout).
- * If it is, return the Atlas style. Otherwise return OSM style.
- */
-async function resolveMapStyle() {
-  const atlasBaseUrl = getAtlasProxyBaseUrl();
-  const tileset = getAtlasTileset();
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-
-    const response = await fetch(`${atlasBaseUrl}/tiles/${tileset}/tilejson.json`, {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      return buildAtlasStyle(atlasBaseUrl, tileset);
-    }
-  } catch {
-    // Atlas unreachable — fall through
-  }
-
-  return buildOsmStyle();
+function resolveMapStyle() {
+  return getMapboxAccessToken() ? getMapboxStyleUrl() : buildOsmStyle();
 }
 
 async function fetchRoutePreview(origin, destination) {
   try {
-    const response = await fetch(`${getAtlasProxyBaseUrl()}/route`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        origin: { lat: origin.latitude, lon: origin.longitude },
-        destination: { lat: destination.latitude, lon: destination.longitude },
-        profile: 'car',
-      }),
-    });
-    if (!response.ok) return null;
-    return response.json();
+    const data = await mapboxClientRequest(
+      `/directions/v5/mapbox/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}`,
+      {
+        params: {
+          alternatives: 'false',
+          geometries: 'geojson',
+          overview: 'full',
+          steps: 'false',
+        },
+      },
+    );
+    const route = data.routes?.[0];
+
+    if (!route) {
+      return null;
+    }
+
+    return {
+      geometry: route.geometry || null,
+      distance_m: Number(route.distance ?? 0),
+      duration_s: Number(route.duration ?? 0),
+    };
   } catch {
     return null;
   }
@@ -166,6 +134,7 @@ async function fetchRoutePreview(origin, destination) {
 function updateRouteSource(map, geometry) {
   const source = map.getSource('delivery-route');
   if (!source) return;
+
   source.setData(geometry
     ? { type: 'Feature', properties: {}, geometry }
     : EMPTY_ROUTE_GEOJSON);
@@ -174,7 +143,7 @@ function updateRouteSource(map, geometry) {
 export default function LocationMapPicker({ initialLocation, restaurantLocation, onClose, onConfirm }) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
-  const maplibreRef = useRef(null);
+  const mapboxRef = useRef(null);
   const userMarkerRef = useRef(null);
   const storeMarkerRef = useRef(null);
   const isMountedRef = useRef(true);
@@ -187,13 +156,10 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
   const [mapReady, setMapReady] = useState(false);
   const centerPoint = toLatLng(initialLocation) || toLatLng(restaurantLocation) || DEFAULT_CENTER;
 
-  /**
-   * Drop a pin, reverse-geocode, and optionally show the route.
-   */
   const handlePinDrop = useCallback(async (nextPoint) => {
     const map = mapRef.current;
-    const maplibregl = maplibreRef.current;
-    if (!map || !maplibregl || !isMountedRef.current) return;
+    const mapboxgl = mapboxRef.current;
+    if (!map || !mapboxgl || !isMountedRef.current) return;
 
     const storePoint = toLatLng(restaurantLocation);
 
@@ -203,16 +169,14 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
     setMapError('');
     setIsResolving(true);
 
-    // Place or move the pin
     if (userMarkerRef.current) {
       userMarkerRef.current.setLngLat([nextPoint.longitude, nextPoint.latitude]);
     } else {
-      userMarkerRef.current = new maplibregl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff') })
+      userMarkerRef.current = new mapboxgl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff') })
         .setLngLat([nextPoint.longitude, nextPoint.latitude])
         .addTo(map);
     }
 
-    // Reverse geocode + optional route fetch in parallel
     const [addressResult, routeResult] = await Promise.allSettled([
       reverseGeocodeLocation(nextPoint.latitude, nextPoint.longitude),
       storePoint ? fetchRoutePreview(storePoint, nextPoint) : Promise.resolve(null),
@@ -233,11 +197,15 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
         durationMinutes: Number(routeResult.value.duration_s ?? 0) / 60,
       });
 
-      const bounds = new maplibregl.LngLatBounds(
+      const bounds = new mapboxgl.LngLatBounds(
         [nextPoint.longitude, nextPoint.latitude],
         [nextPoint.longitude, nextPoint.latitude],
       );
-      if (storePoint) bounds.extend([storePoint.longitude, storePoint.latitude]);
+
+      if (storePoint) {
+        bounds.extend([storePoint.longitude, storePoint.latitude]);
+      }
+
       map.fitBounds(bounds, { padding: 60, duration: 800, maxZoom: 15 });
     } else {
       updateRouteSource(map, null);
@@ -246,9 +214,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
     setIsResolving(false);
   }, [restaurantLocation]);
 
-  /**
-   * "My location" — detect GPS, fly to it, drop a pin.
-   */
   const handleLocateOnMap = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setMapError('Geolocation is not supported by your browser.');
@@ -258,18 +223,15 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
     setIsLocatingOnMap(true);
     setMapError('');
 
-    // Use watchPosition instead of getCurrentPosition for better accuracy
     let bestPosition = null;
     let settled = false;
 
     const watchId = navigator.geolocation.watchPosition(
       (position) => {
-        // Keep the most accurate reading
         if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
           bestPosition = position;
         }
 
-        // Accept if accuracy is decent (under 100m) or if it's the best we've got after a few readings
         if (position.coords.accuracy <= 100 || bestPosition) {
           if (settled) return;
           settled = true;
@@ -299,7 +261,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
         settled = true;
         navigator.geolocation.clearWatch(watchId);
 
-        // If we got at least one reading before the error, use it
         if (bestPosition) {
           const point = {
             latitude: bestPosition.coords.latitude,
@@ -335,7 +296,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
       },
     );
 
-    // Safety timeout — use whatever we have after 10 seconds
     setTimeout(() => {
       if (settled) return;
       settled = true;
@@ -363,34 +323,32 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
     }, 10000);
   }, [handlePinDrop]);
 
-  /**
-   * Initialize the map.
-   */
   useEffect(() => {
     isMountedRef.current = true;
 
     loadMapAssets()
-      .then(async ({ maplibregl }) => {
-        if (!isMountedRef.current || !mapContainerRef.current || !maplibregl || mapRef.current) return;
-        maplibreRef.current = maplibregl;
+      .then(async ({ mapboxgl }) => {
+        if (!isMountedRef.current || !mapContainerRef.current || !mapboxgl || mapRef.current) return;
 
-        // Resolve tiles: try Atlas first (3s timeout), fallback to OSM
-        const style = await resolveMapStyle();
-        if (!isMountedRef.current || !mapContainerRef.current) return;
+        const mapboxToken = getMapboxAccessToken();
+        if (mapboxToken) {
+          mapboxgl.accessToken = mapboxToken;
+        }
 
-        const map = new maplibregl.Map({
+        mapboxRef.current = mapboxgl;
+
+        const map = new mapboxgl.Map({
           container: mapContainerRef.current,
-          style,
+          style: resolveMapStyle(),
           center: [centerPoint.longitude, centerPoint.latitude],
           zoom: 14,
         });
 
-        map.addControl(new maplibregl.NavigationControl(), 'top-right');
+        map.addControl(new mapboxgl.NavigationControl(), 'top-right');
 
         map.on('load', () => {
           if (!isMountedRef.current) return;
 
-          // Route overlay layer
           map.addSource('delivery-route', { type: 'geojson', data: EMPTY_ROUTE_GEOJSON });
           map.addLayer({
             id: 'delivery-route-line',
@@ -399,18 +357,16 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
             paint: { 'line-color': '#34C759', 'line-width': 5, 'line-opacity': 0.9 },
           });
 
-          // Restaurant marker (green)
           const storePoint = toLatLng(restaurantLocation);
           if (storePoint) {
-            storeMarkerRef.current = new maplibregl.Marker({ element: createMarkerElement('#34C759', '#1A1A2E') })
+            storeMarkerRef.current = new mapboxgl.Marker({ element: createMarkerElement('#34C759', '#1A1A2E') })
               .setLngLat([storePoint.longitude, storePoint.latitude])
-              .setPopup(new maplibregl.Popup({ offset: 12 }).setText('Komis Kenkey'))
+              .setPopup(new mapboxgl.Popup({ offset: 12 }).setText('Komis Kenkey'))
               .addTo(map);
           }
 
-          // If there's already a selected point, show its marker
           if (selectedPoint) {
-            userMarkerRef.current = new maplibregl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff') })
+            userMarkerRef.current = new mapboxgl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff') })
               .setLngLat([selectedPoint.longitude, selectedPoint.latitude])
               .addTo(map);
           }
@@ -418,7 +374,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           setMapReady(true);
         });
 
-        // Click to drop pin
         map.on('click', (event) => {
           handlePinDrop({
             latitude: event.lngLat.lat,
@@ -436,6 +391,7 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
 
     return () => {
       isMountedRef.current = false;
+
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -446,12 +402,15 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
   return (
     <div className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center p-4">
       <div className="w-full max-w-2xl bg-white rounded-3xl shadow-float overflow-hidden animate-scale-in">
-        {/* Header */}
         <div className="px-5 py-4 border-b border-ink-100 flex items-start justify-between gap-4">
           <div>
             <p className="section-label">Delivery map</p>
             <h3 className="text-lg font-bold text-ink-900 mt-1 tracking-tight">Tap to drop your delivery pin</h3>
-            <p className="text-xs text-ink-500 mt-1">We use the pin to calculate an accurate delivery fee.</p>
+            <p className="text-xs text-ink-500 mt-1">
+              {getMapboxAccessToken()
+                ? 'Mapbox powers the map, search, and route preview here.'
+                : 'Mapbox is ready to use once you add the access token. The map will still load meanwhile.'}
+            </p>
           </div>
           <button onClick={onClose} className="w-9 h-9 rounded-xl bg-surface-100 text-ink-900 flex items-center justify-center hover:bg-surface-200 transition-colors ring-1 ring-ink-200/40">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
@@ -460,11 +419,9 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           </button>
         </div>
 
-        {/* Map container */}
         <div className="relative">
           <div ref={mapContainerRef} className="h-[360px] w-full bg-surface-100" />
 
-          {/* Loading state */}
           {!mapReady && !mapError && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-surface-100">
               <div className="w-8 h-8 spinner" />
@@ -472,7 +429,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
             </div>
           )}
 
-          {/* My Location button */}
           <button
             type="button"
             onClick={handleLocateOnMap}
@@ -499,7 +455,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           </button>
         </div>
 
-        {/* Address info + actions */}
         <div className="px-5 py-4 space-y-3">
           <div className="rounded-xl bg-brand-50/50 border border-brand-200/40 p-4">
             <p className="text-2xs font-semibold text-ink-500 uppercase tracking-wider">Selected address</p>

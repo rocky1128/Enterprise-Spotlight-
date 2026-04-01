@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getDeliveryQuote, getDeliveryQuoteFromRoute } from '../../../lib/delivery';
-import { atlasServerRequest, mapAtlasRouteResult } from '../../../lib/atlas';
 import { getRestaurantLocation } from '../../../lib/geocoding';
+import { mapboxServerRequest, mapMapboxRouteResult } from '../../../lib/mapbox';
 
 const OSRM_BASE_URL = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
 
@@ -69,21 +69,24 @@ export async function POST(request) {
     }
 
     try {
-      const atlasRoute = await atlasServerRequest('route', {
-        method: 'POST',
-        body: {
-          origin: {
-            lat: restaurantLocation.latitude,
-            lon: restaurantLocation.longitude,
+      const mapboxRoute = await mapboxServerRequest(
+        `/directions/v5/mapbox/driving/${restaurantLocation.longitude},${restaurantLocation.latitude};${customerLocation.longitude},${customerLocation.latitude}`,
+        {
+          params: {
+            alternatives: 'false',
+            geometries: 'geojson',
+            overview: 'full',
+            steps: 'false',
           },
-          destination: {
-            lat: customerLocation.latitude,
-            lon: customerLocation.longitude,
-          },
-          profile: 'car',
         },
-      });
-      const routeMetrics = mapAtlasRouteResult(atlasRoute);
+      );
+      const primaryRoute = mapboxRoute.routes?.[0];
+
+      if (!primaryRoute) {
+        throw new Error('No route found');
+      }
+
+      const routeMetrics = mapMapboxRouteResult(primaryRoute);
       const quote = getDeliveryQuoteFromRoute({
         orderType: body.orderType,
         address: body.address,

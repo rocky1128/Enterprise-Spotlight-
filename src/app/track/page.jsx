@@ -2,36 +2,64 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getOrderById, getMyOrders } from '../../lib/orders';
+import { getOrderById, getMyOrders, getOrderTracking } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
+import { getCustomerOrderProgress } from '../../lib/order-status';
 import { useAuth } from '../../context/AuthContext';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
-const STATUS_MAP = {
-  pending_payment: { label: 'Awaiting Payment', color: 'badge-neutral' },
-  paid: { label: 'Preparing', color: 'badge-warning' },
-  ready: { label: 'Ready', color: 'badge-success' },
-  picked_up: { label: 'Picked up', color: 'badge-success' },
-  delivered: { label: 'Delivered', color: 'badge-success' },
-};
+function formatTimeAgo(isoString) {
+  if (!isoString) return '';
+
+  const diff = Math.max(0, Math.floor((Date.now() - new Date(isoString).getTime()) / 1000));
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
+
+function buildLiveMapUrl(liveLocation) {
+  if (!liveLocation?.latitude || !liveLocation?.longitude) return '';
+  return `https://www.google.com/maps/search/?api=1&query=${liveLocation.latitude},${liveLocation.longitude}`;
+}
 
 export default function TrackPage() {
   const { isAuthenticated, accessToken } = useAuth();
   const [orders, setOrders] = useState([]);
   const [guestLookup, setGuestLookup] = useState({ orderId: '', phone: '' });
   const [guestOrderPhoneMap, setGuestOrderPhoneMap] = useState({});
+  const [trackingMap, setTrackingMap] = useState({});
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState('');
 
   useRoutePrefetch(['/menu', '/cart', '/profile', '/order']);
 
+  async function loadTrackingForOrders(orderList, phoneMap = guestOrderPhoneMap, token = accessToken) {
+    const deliveryOrders = orderList.filter((order) => order.order_type !== 'in-person');
+
+    const results = await Promise.all(
+      deliveryOrders.map(async (order) => {
+        try {
+          const tracking = await getOrderTracking(order.id, {
+            accessToken: token,
+            phone: phoneMap[order.id],
+          });
+          return [order.id, tracking];
+        } catch {
+          return [order.id, null];
+        }
+      }),
+    );
+
+    setTrackingMap(Object.fromEntries(results));
+  }
+
   useEffect(() => {
     if (!isAuthenticated || !accessToken) return undefined;
 
     handleAutoLoad();
 
-    // Auto-refresh every 10 seconds so status changes from POS are reflected
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
         handleAutoLoad();
@@ -61,6 +89,7 @@ export default function TrackPage() {
       const result = await getMyOrders(accessToken);
       setOrders(result);
       setSearched(true);
+      await loadTrackingForOrders(result, guestOrderPhoneMap, accessToken);
     } catch (requestError) {
       setError(requestError.message || 'Could not load your orders.');
     } finally {
@@ -81,21 +110,28 @@ export default function TrackPage() {
     setSearched(true);
 
     try {
+      const normalizedPhone = guestLookup.phone.replace(/\s/g, '');
       const order = await getOrderById(guestLookup.orderId.trim(), {
-        phone: guestLookup.phone.replace(/\s/g, ''),
+        phone: normalizedPhone,
       });
 
-      setOrders(order ? [order] : []);
+      const nextOrders = order ? [order] : [];
+      const nextPhoneMap = order
+        ? { [order.id]: normalizedPhone }
+        : {};
+
+      setOrders(nextOrders);
+      setGuestOrderPhoneMap((current) => ({ ...current, ...nextPhoneMap }));
 
       if (order) {
-        setGuestOrderPhoneMap((current) => ({
-          ...current,
-          [order.id]: guestLookup.phone.replace(/\s/g, ''),
-        }));
+        await loadTrackingForOrders(nextOrders, nextPhoneMap, null);
+      } else {
+        setTrackingMap({});
       }
     } catch (requestError) {
       setError(requestError.message || 'Could not find that order.');
       setOrders([]);
+      setTrackingMap({});
     } finally {
       setLoading(false);
     }
@@ -103,7 +139,6 @@ export default function TrackPage() {
 
   return (
     <div className="max-w-lg mx-auto px-4 sm:px-6 py-6">
-      {/* Header */}
       <div className="mb-6">
         <h1 className="text-xl font-bold text-ink-900 tracking-tight">Order Tracking</h1>
         <p className="text-base text-ink-500 mt-1">
@@ -113,7 +148,6 @@ export default function TrackPage() {
         </p>
       </div>
 
-      {/* Authenticated user — load orders */}
       {isAuthenticated && (
         <div className="card p-4 mb-4">
           <div className="flex items-center justify-between gap-4">
@@ -128,7 +162,6 @@ export default function TrackPage() {
         </div>
       )}
 
-      {/* Guest lookup */}
       <div className="card p-4 mb-5">
         <div className="mb-3.5">
           <h2 className="text-sm font-bold text-ink-900">Track as a guest</h2>
@@ -162,19 +195,16 @@ export default function TrackPage() {
         </form>
       </div>
 
-      {/* Error */}
       {error && (
         <div className="alert-error mb-4">{error}</div>
       )}
 
-      {/* Loading */}
       {loading && (
         <div className="flex justify-center py-10">
           <div className="w-8 h-8 spinner" />
         </div>
       )}
 
-      {/* Empty state */}
       {!loading && searched && orders.length === 0 && !error && (
         <div className="text-center py-14">
           <div className="w-14 h-14 bg-surface-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
@@ -187,11 +217,9 @@ export default function TrackPage() {
         </div>
       )}
 
-      {/* Orders list */}
       {orders.length > 0 && (
         <div className="space-y-2">
           {orders.map((order) => {
-            const status = STATUS_MAP[order.status] || STATUS_MAP.pending_payment;
             const time = new Date(order.timestamp).toLocaleString('en-GH', {
               day: 'numeric',
               month: 'short',
@@ -199,6 +227,9 @@ export default function TrackPage() {
               minute: '2-digit',
             });
             const phoneQuery = guestOrderPhoneMap[order.id] ? `&phone=${encodeURIComponent(guestOrderPhoneMap[order.id])}` : '';
+            const tracking = trackingMap[order.id];
+            const status = getCustomerOrderProgress(order, tracking?.assignment);
+            const liveMapUrl = buildLiveMapUrl(tracking?.liveLocation);
 
             return (
               <Link key={order.id} href={`/order?id=${order.id}${phoneQuery}`} className="card-hover p-4 block group">
@@ -209,6 +240,12 @@ export default function TrackPage() {
                       {order.items?.map((item) => `${item.quantity}x ${item.name}`).join(', ')}
                     </p>
                     <p className="text-2xs text-ink-400 mt-1">{time}</p>
+                    {tracking?.rider?.name && (
+                      <p className="text-xs text-ink-500 mt-2">Rider: {tracking.rider.name}</p>
+                    )}
+                    {tracking?.liveLocation?.updatedAt && (
+                      <p className="text-xs text-brand-600 mt-1 font-medium">Live location updated {formatTimeAgo(tracking.liveLocation.updatedAt)}</p>
+                    )}
                   </div>
                   <div className="text-right flex-shrink-0">
                     <span className={status.color}>
@@ -217,7 +254,24 @@ export default function TrackPage() {
                     <p className="text-base font-bold text-ink-900 mt-1.5 tabular-nums">{formatPrice(order.total)}</p>
                   </div>
                 </div>
-                {/* Subtle arrow indicator */}
+                {(tracking?.rider || tracking?.liveLocation) && (
+                  <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-ink-500">
+                      {tracking?.liveLocation ? 'Live rider tracking available' : 'Rider assigned'}
+                    </span>
+                    {liveMapUrl && (
+                      <a
+                        href={liveMapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-brand-600 font-semibold"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        Open map
+                      </a>
+                    )}
+                  </div>
+                )}
                 <div className="flex justify-end mt-2">
                   <span className="text-2xs text-ink-400 font-medium group-hover:text-brand-600 transition-colors flex items-center gap-1">
                     View details

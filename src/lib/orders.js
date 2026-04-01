@@ -78,3 +78,23 @@ export async function getOrderById(orderId, options = {}) {
   const data = await readJson(response, 'Failed to load order');
   return data.order ?? null;
 }
+
+export async function getOrderTracking(orderId, options = {}) {
+  const searchParams = new URLSearchParams();
+
+  if (options.phone) {
+    searchParams.set('phone', options.phone);
+  }
+
+  const query = searchParams.toString();
+  const response = await fetch(`/api/orders/${orderId}/tracking${query ? `?${query}` : ''}`, {
+    headers: buildHeaders(options.accessToken),
+    cache: 'no-store',
+  });
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  return readJson(response, 'Failed to load live tracking');
+}

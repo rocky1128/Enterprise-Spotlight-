@@ -55,6 +55,24 @@ const STATUS_ALIASES = {
 };
 
 const GENERIC_COMPLETED_STATUSES = ['complete', 'completed', 'fulfilled', 'served'];
+const DELIVERY_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Accepted by rider', 'On the way', 'Delivered'];
+const PICKUP_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Picked up'];
+
+const DELIVERY_STATUS_META = {
+  pending_payment: { label: 'Awaiting Payment', color: 'badge-neutral', step: -1 },
+  preparing: { label: 'Preparing', color: 'badge-warning', step: 1 },
+  ready: { label: 'Ready for rider', color: 'badge-success', step: 2 },
+  rider_accepted: { label: 'Rider accepted', color: 'badge-warning', step: 3 },
+  on_the_way: { label: 'On the way', color: 'badge-warning', step: 4 },
+  delivered: { label: 'Delivered', color: 'badge-success', step: 5 },
+};
+
+const PICKUP_STATUS_META = {
+  pending_payment: { label: 'Awaiting Payment', color: 'badge-neutral', step: -1 },
+  preparing: { label: 'Preparing', color: 'badge-warning', step: 1 },
+  ready: { label: 'Ready', color: 'badge-success', step: 2 },
+  picked_up: { label: 'Picked up', color: 'badge-success', step: 3 },
+};
 
 function normalizeRawStatus(value) {
   return String(value || '')
@@ -125,4 +143,62 @@ export function normalizeOrder(order) {
     raw_status: order.status,
     status: normalizeOrderStatus(order),
   };
+}
+
+export function normalizeAssignmentStatus(value) {
+  return normalizeRawStatus(value);
+}
+
+export function getCustomerOrderProgress(order = {}, assignment = null) {
+  const normalizedOrder = normalizeOrder(order);
+  const pickupOrder = isPickupOrder(normalizedOrder);
+  const assignmentStatus = normalizeAssignmentStatus(assignment?.status);
+
+  let state = 'pending_payment';
+
+  if (normalizedOrder.status !== 'pending_payment') {
+    if (pickupOrder) {
+      if (normalizedOrder.status === 'picked_up' || normalizedOrder.status === 'delivered') {
+        state = 'picked_up';
+      } else if (normalizedOrder.status === 'ready') {
+        state = 'ready';
+      } else {
+        state = 'preparing';
+      }
+    } else if (normalizedOrder.status === 'delivered' || assignmentStatus === 'delivered') {
+      state = 'delivered';
+    } else if (normalizedOrder.status === 'dispatched' || assignmentStatus === 'picked_up') {
+      state = 'on_the_way';
+    } else if (assignmentStatus === 'accepted') {
+      state = 'rider_accepted';
+    } else if (normalizedOrder.status === 'ready') {
+      state = 'ready';
+    } else {
+      state = 'preparing';
+    }
+  }
+
+  const metaMap = pickupOrder ? PICKUP_STATUS_META : DELIVERY_STATUS_META;
+  const timelineLabels = pickupOrder ? PICKUP_TIMELINE_STEPS : DELIVERY_TIMELINE_STEPS;
+  const meta = metaMap[state] || metaMap.pending_payment;
+
+  return {
+    state,
+    label: meta.label,
+    color: meta.color,
+    step: meta.step,
+    isPickupOrder: pickupOrder,
+    orderStatus: normalizedOrder.status,
+    assignmentStatus,
+    steps: timelineLabels.map((label, index) => ({
+      label,
+      done: meta.step >= index,
+      active: meta.step === index,
+    })),
+  };
+}
+
+export function isCustomerOrderComplete(order = {}, assignment = null) {
+  const { state } = getCustomerOrderProgress(order, assignment);
+  return state === 'picked_up' || state === 'delivered';
 }

@@ -10,16 +10,8 @@ import LocationMapPicker from '../../components/LocationMapPicker';
 import { getMyOrders } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getZoneById } from '../../lib/delivery';
+import { getCustomerOrderProgress, isCustomerOrderComplete } from '../../lib/order-status';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
-
-const STATUS_MAP = {
-  pending_payment: { label: 'Pending payment', color: 'badge-neutral' },
-  paid: { label: 'Preparing', color: 'badge-warning' },
-  ready: { label: 'Ready', color: 'badge-success' },
-  dispatched: { label: 'Out for delivery', color: 'badge-warning' },
-  picked_up: { label: 'Picked up', color: 'badge-success' },
-  delivered: { label: 'Delivered', color: 'badge-success' },
-};
 
 const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
 
@@ -171,8 +163,8 @@ export default function ProfilePage() {
     }
   };
 
-  const activeOrders = orders.filter((order) => ['paid', 'ready', 'pending_payment'].includes(order.status));
-  const pastOrders = orders.filter((order) => ['picked_up', 'delivered'].includes(order.status));
+  const activeOrders = orders.filter((order) => !isCustomerOrderComplete(order));
+  const pastOrders = orders.filter((order) => isCustomerOrderComplete(order));
 
   return (
     <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 space-y-5">
@@ -306,7 +298,7 @@ export default function ProfilePage() {
           </h2>
           <div className="space-y-2">
             {activeOrders.map((order) => {
-              const status = STATUS_MAP[order.status] || STATUS_MAP.pending_payment;
+              const status = getCustomerOrderProgress(order);
 
               return (
                 <div key={order.id} className="card p-4">

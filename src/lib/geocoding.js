@@ -1,11 +1,13 @@
 import {
-  atlasClientRequest,
-  mapAtlasGeocodeResult,
-  mapAtlasReverseResult,
-} from './atlas';
+  mapboxClientRequest,
+  mapMapboxGeocodeResult,
+  mapMapboxReverseResult,
+} from './mapbox';
 
 const NOMINATIM_BASE_URL = 'https://nominatim.openstreetmap.org';
 const GHANA_COUNTRY_CODE = 'gh';
+const DEFAULT_ACCRA_LATITUDE = 5.6037;
+const DEFAULT_ACCRA_LONGITUDE = -0.1870;
 const RESTAURANT_NAME = process.env.NEXT_PUBLIC_RESTAURANT_NAME || 'Komis Kenkey';
 const RESTAURANT_ADDRESS_QUERY = process.env.NEXT_PUBLIC_RESTAURANT_ADDRESS || '1st Oleander Street, Onion Ave, Accra, Ghana';
 const RESTAURANT_LATITUDE = process.env.NEXT_PUBLIC_RESTAURANT_LATITUDE;
@@ -146,35 +148,38 @@ function getConfiguredRestaurantLocation() {
   };
 }
 
-async function searchAtlasSuggestions(query) {
-  const data = await atlasClientRequest('geocode', {
+async function searchMapboxSuggestions(query) {
+  const data = await mapboxClientRequest(`/geocoding/v5/mapbox.places/${encodeURIComponent(buildSearchQuery(query))}.json`, {
     params: {
-      q: buildSearchQuery(query),
+      autocomplete: 'true',
+      types: 'address,place,neighborhood,locality',
       limit: 5,
-      country: 'Ghana',
+      country: GHANA_COUNTRY_CODE,
+      language: 'en',
+      proximity: `${DEFAULT_ACCRA_LONGITUDE},${DEFAULT_ACCRA_LATITUDE}`,
     },
   });
 
-  return (data.results || [])
-    .map(mapAtlasGeocodeResult)
+  return (data.features || [])
+    .map(mapMapboxGeocodeResult)
     .filter((result) => Number.isFinite(result.latitude) && Number.isFinite(result.longitude));
 }
 
-async function reverseAtlasLocation(latitude, longitude) {
-  const data = await atlasClientRequest('reverse', {
+async function reverseMapboxLocation(latitude, longitude) {
+  const data = await mapboxClientRequest(`/geocoding/v5/mapbox.places/${longitude},${latitude}.json`, {
     params: {
-      lat: latitude,
-      lon: longitude,
+      types: 'address,place,neighborhood,locality',
       limit: 1,
+      language: 'en',
     },
   });
-  const match = data.results?.[0];
+  const match = data.features?.[0];
 
   if (!match) {
     throw new Error('Could not read your current location');
   }
 
-  return mapAtlasReverseResult(match);
+  return mapMapboxReverseResult(match);
 }
 
 export async function searchAddressSuggestions(query) {
@@ -185,7 +190,7 @@ export async function searchAddressSuggestions(query) {
   }
 
   try {
-    return await searchAtlasSuggestions(trimmedQuery);
+    return await searchMapboxSuggestions(trimmedQuery);
   } catch {
     return searchNominatimSuggestions(trimmedQuery);
   }
@@ -193,7 +198,7 @@ export async function searchAddressSuggestions(query) {
 
 export async function reverseGeocodeLocation(latitude, longitude) {
   try {
-    return await reverseAtlasLocation(latitude, longitude);
+    return await reverseMapboxLocation(latitude, longitude);
   } catch {
     return reverseNominatimLocation(latitude, longitude);
   }
