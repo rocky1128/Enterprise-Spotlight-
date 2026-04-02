@@ -55,17 +55,18 @@ const STATUS_ALIASES = {
 };
 
 const GENERIC_COMPLETED_STATUSES = ['complete', 'completed', 'fulfilled', 'served'];
-const DELIVERY_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Rider accepted', 'Rider at Komis', 'On the way', 'Delivered'];
+const DELIVERY_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Rider assigned', 'Rider accepted', 'Rider at Komis', 'On the way', 'Delivered'];
 const PICKUP_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Picked up'];
 
 const DELIVERY_STATUS_META = {
   pending_payment: { label: 'Awaiting Payment', color: 'badge-neutral', step: -1 },
   preparing: { label: 'Preparing', color: 'badge-warning', step: 1 },
   ready: { label: 'Ready for rider', color: 'badge-success', step: 2 },
-  rider_accepted: { label: 'Rider accepted', color: 'badge-warning', step: 3 },
-  rider_at_restaurant: { label: 'Rider at Komis', color: 'badge-warning', step: 4 },
-  on_the_way: { label: 'On the way', color: 'badge-warning', step: 5 },
-  delivered: { label: 'Delivered', color: 'badge-success', step: 6 },
+  rider_assigned: { label: 'Rider assigned', color: 'badge-warning', step: 3 },
+  rider_accepted: { label: 'Rider accepted', color: 'badge-warning', step: 4 },
+  rider_at_restaurant: { label: 'Rider at Komis', color: 'badge-warning', step: 5 },
+  on_the_way: { label: 'On the way', color: 'badge-warning', step: 6 },
+  delivered: { label: 'Delivered', color: 'badge-success', step: 7 },
 };
 
 const PICKUP_STATUS_META = {
@@ -172,8 +173,10 @@ export function getCustomerOrderProgress(order = {}, assignment = null) {
       state = 'on_the_way';
     } else if (assignmentStatus === 'arrived_at_restaurant') {
       state = 'rider_at_restaurant';
-    } else if (assignmentStatus === 'accepted' || assignmentStatus === 'assigned') {
+    } else if (assignmentStatus === 'accepted') {
       state = 'rider_accepted';
+    } else if (assignmentStatus === 'assigned') {
+      state = 'rider_assigned';
     } else if (normalizedOrder.status === 'ready') {
       state = 'ready';
     } else {
