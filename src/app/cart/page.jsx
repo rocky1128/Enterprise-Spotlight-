@@ -229,7 +229,7 @@ export default function CartPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 pb-24 pt-5 sm:px-6 md:pb-12">
+    <div className="mx-auto max-w-lg px-4 pb-28 pt-5 sm:px-6 md:pb-12">
       <h1 className="text-2xl font-bold tracking-tight text-ink-900 mb-5">Checkout</h1>
 
       <div className="space-y-3">
@@ -568,7 +568,7 @@ export default function CartPage() {
         <SectionCard>
           <SectionHeader title="Payment" />
           <div className="px-4 pb-4 space-y-2">
-              {PAYMENT_OPTIONS.map((opt) => (
+            {PAYMENT_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
@@ -588,6 +588,26 @@ export default function CartPage() {
                 </span>
               </button>
             ))}
+            {paymentError && (
+              <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 font-medium">
+                {paymentError}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handlePlaceOrder}
+              disabled={isProcessing}
+              className="btn-green mt-4 w-full !py-4 !text-base !rounded-2xl flex items-center justify-center gap-2"
+            >
+              {isProcessing ? (
+                <>
+                  <div className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                  Opening Paystack...
+                </>
+              ) : (
+                `Place Order · ${formatPrice(finalTotal)}`
+              )}
+            </button>
           </div>
         </SectionCard>
 
@@ -603,33 +623,6 @@ export default function CartPage() {
             </Link>
           </div>
         )}
-
-        {paymentError && (
-          <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 font-medium">
-            {paymentError}
-          </div>
-        )}
-      </div>
-
-      {/* ── STICKY PLACE ORDER BUTTON ── */}
-      <div className="fixed inset-x-0 z-40 border-t border-ink-100 bg-white/95 px-4 py-3 shadow-nav backdrop-blur-md bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] md:bottom-0 md:pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
-        <div className="max-w-lg mx-auto">
-          <button
-            type="button"
-            onClick={handlePlaceOrder}
-            disabled={isProcessing}
-            className="btn-green w-full !py-4 !text-base !rounded-2xl flex items-center justify-center gap-2"
-          >
-            {isProcessing ? (
-              <>
-                <div className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                Opening Paystack…
-              </>
-            ) : (
-              `Place Order · ${formatPrice(finalTotal)}`
-            )}
-          </button>
-        </div>
       </div>
 
       <GooglePlacesModal isOpen={isPlacesModalOpen} onClose={() => setIsPlacesModalOpen(false)} />
