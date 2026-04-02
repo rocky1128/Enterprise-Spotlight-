@@ -9,11 +9,9 @@ import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/au
 
 export default function SignupPage() {
   const router = useRouter();
-  const { requestSignUpCode, verifyCode } = useAuth();
-  const [form, setForm] = useState({ fullName: '', identifier: '', code: '' });
-  const [codeSent, setCodeSent] = useState(false);
+  const { signUp } = useAuth();
+  const [form, setForm] = useState({ fullName: '', identifier: '' });
   const [error, setError] = useState('');
-  const [infoMessage, setInfoMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -21,10 +19,9 @@ export default function SignupPage() {
     router.prefetch('/auth/login');
   }, [router]);
 
-  const handleRequestCode = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setInfoMessage('');
 
     if (!form.fullName.trim()) return setError('Full name is required');
     const identifierError = getAuthIdentifierError(form.identifier);
@@ -32,39 +29,13 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
-      const normalizedIdentifier = normalizeAuthIdentifier(form.identifier);
-      await requestSignUpCode({
-        identifier: normalizedIdentifier,
+      await signUp({
+        identifier: normalizeAuthIdentifier(form.identifier),
         fullName: form.fullName.trim(),
-      });
-      setCodeSent(true);
-      setInfoMessage('We sent a verification code. Enter it below to finish creating your account.');
-    } catch (err) {
-      setError(err.message || 'Something went wrong');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyCode = async (e) => {
-    e.preventDefault();
-    setError('');
-    setInfoMessage('');
-
-    if (!form.code.trim()) {
-      setError('Enter the verification code you received.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await verifyCode({
-        identifier: form.identifier,
-        code: form.code.trim(),
       });
       router.push('/menu');
     } catch (err) {
-      setError(err.message || 'The verification code is invalid or expired.');
+      setError(err.message || 'Something went wrong');
     } finally {
       setLoading(false);
     }
@@ -101,7 +72,7 @@ export default function SignupPage() {
 
             <h1 className="mt-10 text-3xl font-bold tracking-tight">Create your account</h1>
             <p className="mt-3 max-w-xs text-sm leading-6 text-white/70">
-              Start with your email or phone number, then verify it with a one-time code.
+              Save your details with your email or phone number so checkout feels faster next time.
             </p>
 
             <div className="mt-8 space-y-4">
@@ -129,15 +100,11 @@ export default function SignupPage() {
                 <h2 className="mt-1 text-3xl font-bold tracking-tight text-ink-900">Set up your details</h2>
               </div>
 
-              {infoMessage && (
-                <div className="alert-success mt-6">{infoMessage}</div>
-              )}
-
               {error && (
                 <div className="alert-error mt-6">{error}</div>
               )}
 
-              <form onSubmit={codeSent ? handleVerifyCode : handleRequestCode} className="mt-6 space-y-4">
+              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                 <div>
                   <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Full name</label>
                   <input
@@ -163,46 +130,16 @@ export default function SignupPage() {
                     required
                     className="input-field"
                     autoComplete="username"
-                    disabled={codeSent}
                   />
-                </div>
-
-                {codeSent && (
-                  <div>
-                    <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
-                      Verification code
-                    </label>
-                    <input
-                      type="text"
-                      value={form.code}
-                      onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value }))}
-                      placeholder="Enter code"
-                      required
-                      className="input-field"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                    />
                   </div>
-                )}
 
                 <button
                   type="submit"
-                  disabled={loading || !form.fullName || !form.identifier || (codeSent && !form.code)}
+                  disabled={loading || !form.fullName || !form.identifier}
                   className="btn-green w-full !mt-6"
                 >
-                  {loading ? (codeSent ? 'Verifying...' : 'Sending code...') : (codeSent ? 'Verify code' : 'Send verification code')}
+                  {loading ? 'Creating account...' : 'Create account'}
                 </button>
-
-                {codeSent && (
-                  <button
-                    type="button"
-                    onClick={handleRequestCode}
-                    disabled={loading}
-                    className="w-full text-sm font-semibold text-brand-600 transition-colors hover:text-brand-700 disabled:opacity-50"
-                  >
-                    Resend code
-                  </button>
-                )}
               </form>
 
               <p className="mt-6 text-center text-base text-ink-500">

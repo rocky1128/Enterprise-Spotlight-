@@ -1,10 +1,10 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
-import { getAuthIdentifierType, normalizeAuthIdentifier } from '../lib/auth-identity';
+import { buildCustomerSessionToken } from '../lib/customer-session';
 
 const AuthContext = createContext();
+const CUSTOMER_SESSION_STORAGE_KEY = 'komis_customer_session';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -12,27 +12,22 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const syncCustomerRecord = useCallback(async (authUser) => {
-    if (!authUser?.id) return null;
+  const applySession = useCallback((nextSession, nextProfile = null) => {
+    setSession(nextSession);
+    setUser(nextSession?.user ?? null);
+    setProfile(nextProfile);
+  }, []);
 
-    const fullName = authUser.user_metadata?.full_name || null;
-    const phone = authUser.phone || authUser.user_metadata?.phone || null;
-    const email = authUser.email || null;
+  const persistSession = useCallback((nextSession, nextProfile = null) => {
+    if (typeof window !== 'undefined') {
+      if (nextSession) {
+        window.localStorage.setItem(CUSTOMER_SESSION_STORAGE_KEY, JSON.stringify(nextSession));
+      } else {
+        window.localStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY);
+      }
+    }
 
-    await supabase.from('customers').upsert({
-      id: authUser.id,
-      email,
-      full_name: fullName,
-      phone,
-      created_at: new Date().toISOString(),
-    }, { onConflict: 'id' });
-
-    return {
-      id: authUser.id,
-      email,
-      full_name: fullName,
-      phone,
-    };
+    applySession(nextSession, nextProfile);
   }, []);
 
   const fetchProfile = useCallback(async (accessToken) => {
@@ -58,117 +53,121 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
-      setSession(currentSession ?? null);
-      setUser(currentSession?.user ?? null);
+    let isMounted = true;
 
-      if (currentSession?.user) {
-        syncCustomerRecord(currentSession.user).catch(() => {});
+    const restoreSession = async () => {
+      try {
+        const storedValue = window.localStorage.getItem(CUSTOMER_SESSION_STORAGE_KEY);
+
+        if (!storedValue) {
+          if (isMounted) {
+            applySession(null, null);
+          }
+          return;
+        }
+
+        const storedSession = JSON.parse(storedValue);
+        const accessToken = storedSession?.access_token || storedSession?.accessToken || '';
+
+        if (!accessToken) {
+          window.localStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY);
+          if (isMounted) {
+            applySession(null, null);
+          }
+          return;
+        }
+
+        const nextProfile = await fetchProfile(accessToken);
+
+        if (!nextProfile) {
+          window.localStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY);
+          if (isMounted) {
+            applySession(null, null);
+          }
+          return;
+        }
+
+        const nextSession = {
+          access_token: accessToken,
+          user: {
+            id: nextProfile.id,
+            email: nextProfile.email || null,
+            phone: nextProfile.phone || null,
+          },
+        };
+
+        if (isMounted) {
+          applySession(nextSession, nextProfile);
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
       }
-
-      if (currentSession?.access_token) {
-        fetchProfile(currentSession.access_token);
-      } else {
-        setProfile(null);
-      }
-
-      setLoading(false);
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession ?? null);
-      setUser(nextSession?.user ?? null);
-
-      if (nextSession?.user) {
-        syncCustomerRecord(nextSession.user).catch(() => {});
-      }
-
-      if (nextSession?.access_token) {
-        fetchProfile(nextSession.access_token);
-      } else {
-        setProfile(null);
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [fetchProfile, syncCustomerRecord]);
-
-  const requestSignUpCode = async ({ identifier, fullName }) => {
-    const normalizedIdentifier = normalizeAuthIdentifier(identifier);
-    const identifierType = getAuthIdentifierType(normalizedIdentifier);
-
-    if (!identifierType) {
-      throw new Error('Use a valid email address or Ghana phone number.');
-    }
-
-    const payload = identifierType === 'email'
-      ? { email: normalizedIdentifier }
-      : { phone: normalizedIdentifier };
-    const metadata = {
-      full_name: fullName,
-      ...(identifierType === 'phone' ? { phone: normalizedIdentifier } : {}),
     };
-    const { data, error } = await supabase.auth.signInWithOtp({
-      ...payload,
-      options: {
-        shouldCreateUser: true,
-        data: metadata,
+
+    restoreSession();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [applySession, fetchProfile]);
+
+  const signUp = async ({ identifier, fullName }) => {
+    const response = await fetch('/api/auth/signup', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
       },
+      body: JSON.stringify({
+        identifier,
+        fullName,
+      }),
     });
 
-    if (error) throw error;
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Could not create your account.');
+    }
+
+    const nextSession = {
+      access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
+      user: data.user,
+    };
+
+    persistSession(nextSession, data.profile ?? null);
     return data;
   };
 
-  const requestSignInCode = async ({ identifier }) => {
-    const normalizedIdentifier = normalizeAuthIdentifier(identifier);
-    const identifierType = getAuthIdentifierType(normalizedIdentifier);
-
-    if (!identifierType) {
-      throw new Error('Use a valid email address or Ghana phone number.');
-    }
-
-    const payload = identifierType === 'email'
-      ? { email: normalizedIdentifier }
-      : { phone: normalizedIdentifier };
-    const { data, error } = await supabase.auth.signInWithOtp({
-      ...payload,
-      options: {
-        shouldCreateUser: false,
+  const signIn = async ({ identifier }) => {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
       },
+      body: JSON.stringify({
+        identifier,
+      }),
     });
 
-    if (error) throw error;
-    return data;
-  };
+    const data = await response.json();
 
-  const verifyCode = async ({ identifier, code }) => {
-    const normalizedIdentifier = normalizeAuthIdentifier(identifier);
-    const identifierType = getAuthIdentifierType(normalizedIdentifier);
-
-    if (!identifierType) {
-      throw new Error('Use a valid email address or Ghana phone number.');
+    if (!response.ok) {
+      throw new Error(data.message || 'Could not log you in.');
     }
 
-    const payload = identifierType === 'email'
-      ? { email: normalizedIdentifier, token: code, type: 'email' }
-      : { phone: normalizedIdentifier, token: code, type: 'sms' };
-    const { data, error } = await supabase.auth.verifyOtp(payload);
+    const nextSession = {
+      access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
+      user: data.user,
+    };
 
-    if (error) throw error;
-
-    if (data.user) {
-      await syncCustomerRecord(data.user);
-    }
-
+    persistSession(nextSession, data.profile ?? null);
     return data;
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
-    setSession(null);
-    setUser(null);
-    setProfile(null);
+    persistSession(null, null);
   };
 
   const updateProfile = async (updates) => {
@@ -202,9 +201,8 @@ export function AuthProvider({ children }) {
       session,
       accessToken: session?.access_token || null,
       loading,
-      requestSignUpCode,
-      requestSignInCode,
-      verifyCode,
+      signUp,
+      signIn,
       signOut,
       updateProfile,
       refreshProfile: () => fetchProfile(session?.access_token),

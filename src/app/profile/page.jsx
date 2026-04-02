@@ -176,7 +176,7 @@ export default function ProfilePage() {
         </div>
         <div className="flex-1 min-w-0">
           <h1 className="text-xl font-bold text-ink-900 tracking-tight">{profile?.full_name || 'User'}</h1>
-          <p className="text-base text-ink-500 truncate">{user?.email}</p>
+          <p className="text-base text-ink-500 truncate">{user?.email || profile?.phone || 'Komis customer'}</p>
           {profile?.phone && <p className="text-xs text-ink-400 mt-0.5">{profile.phone}</p>}
         </div>
         <button
