@@ -57,8 +57,11 @@ export default function CartPage() {
     restaurantLocation,
     schedule,
     setSchedule,
+    packaging,
+    setPackaging,
     packagingCost,
     packagingQuantity,
+    packagingOptions,
   } = useCart();
   const { isAuthenticated, profile, user, accessToken } = useAuth();
   const { showToast } = useToast();
@@ -78,6 +81,7 @@ export default function CartPage() {
   const [paymentError, setPaymentError] = useState('');
   const [draftOrderId, setDraftOrderId] = useState(null);
   const scheduleSlots = useMemo(() => getAvailableScheduleSlots(), []);
+  const selectedPackagingOption = packagingOptions.find((option) => option.key === packaging.type) || packagingOptions[0];
 
   useRoutePrefetch(['/menu', '/order', '/track']);
 
@@ -149,9 +153,9 @@ export default function CartPage() {
           : null,
         paymentReference,
         paymentMethod,
-        packaging: 'rubber',
-        packagingCost: 0,
-        packagingQuantity: 0,
+        packaging: packaging.type,
+        packagingCost,
+        packagingQuantity,
         deliveryFee: orderType === 'delivery' ? deliveryFee : 0,
         orderType: orderType === 'pickup' ? 'in-person' : 'online',
         scheduleLabel,
@@ -446,6 +450,37 @@ export default function CartPage() {
 
         {/* ── 5. PROMO CODE ── */}
         <SectionCard>
+          <SectionHeader title="Packaging" />
+          <div className="px-4 pb-4 space-y-2">
+            {packagingOptions.map((option) => {
+              const isActive = packaging.type === option.key;
+
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  onClick={() => setPackaging({ type: option.key, quantity: 1 })}
+                  className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-colors ${
+                    isActive ? 'border-brand-500 bg-brand-50' : 'border-ink-100 hover:border-ink-200'
+                  }`}
+                >
+                  <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
+                    isActive ? 'border-brand-500' : 'border-ink-300'
+                  }`}>
+                    {isActive && <span className="w-2.5 h-2.5 rounded-full bg-brand-500" />}
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold text-ink-900">{option.label}</span>
+                    <span className="block text-xs text-ink-500">{formatPrice(option.unitPrice)}</span>
+                  </span>
+                </button>
+              );
+            })}
+            <p className="text-xs text-ink-500">Selected: {selectedPackagingOption.label}</p>
+          </div>
+        </SectionCard>
+
+        <SectionCard>
           <button
             type="button"
             onClick={() => setPromoExpanded((v) => !v)}
@@ -518,12 +553,10 @@ export default function CartPage() {
                 </span>
               </div>
             )}
-            {packagingCost > 0 && (
-              <div className="flex justify-between text-ink-600">
-                <span>Packaging ({packagingQuantity} bags)</span>
-                <span className="font-medium text-ink-900">{formatPrice(packagingCost)}</span>
-              </div>
-            )}
+            <div className="flex justify-between text-ink-600">
+              <span>Packaging ({selectedPackagingOption.label})</span>
+              <span className="font-medium text-ink-900">{formatPrice(packagingCost)}</span>
+            </div>
             <div className="border-t border-ink-100 pt-2.5 flex justify-between">
               <span className="text-base font-bold text-ink-900">Total</span>
               <span className="text-base font-bold text-ink-900">{formatPrice(finalTotal)}</span>
