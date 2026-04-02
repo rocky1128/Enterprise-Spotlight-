@@ -5,41 +5,66 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../../context/AuthContext';
+import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/auth-identity';
 
 export default function SignupPage() {
   const router = useRouter();
-  const { signUp } = useAuth();
-  const [form, setForm] = useState({ fullName: '', phone: '', email: '', password: '' });
+  const { requestSignUpCode, verifyCode } = useAuth();
+  const [form, setForm] = useState({ fullName: '', identifier: '', code: '' });
+  const [codeSent, setCodeSent] = useState(false);
   const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     router.prefetch('/menu');
     router.prefetch('/auth/login');
   }, [router]);
 
-  const handleSubmit = async (e) => {
+  const handleRequestCode = async (e) => {
     e.preventDefault();
     setError('');
+    setInfoMessage('');
 
     if (!form.fullName.trim()) return setError('Full name is required');
-    if (!/^0[235]\d{8}$/.test(form.phone.replace(/\s/g, ''))) {
-      return setError('Enter a valid Ghana phone number (e.g. 0241234567)');
-    }
-    if (form.password.length < 6) return setError('Password must be at least 6 characters');
+    const identifierError = getAuthIdentifierError(form.identifier);
+    if (identifierError) return setError(identifierError);
 
     setLoading(true);
     try {
-      await signUp({
-        email: form.email,
-        password: form.password,
+      const normalizedIdentifier = normalizeAuthIdentifier(form.identifier);
+      await requestSignUpCode({
+        identifier: normalizedIdentifier,
         fullName: form.fullName.trim(),
-        phone: form.phone.replace(/\s/g, ''),
+      });
+      setCodeSent(true);
+      setInfoMessage('We sent a verification code. Enter it below to finish creating your account.');
+    } catch (err) {
+      setError(err.message || 'Something went wrong');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyCode = async (e) => {
+    e.preventDefault();
+    setError('');
+    setInfoMessage('');
+
+    if (!form.code.trim()) {
+      setError('Enter the verification code you received.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await verifyCode({
+        identifier: form.identifier,
+        code: form.code.trim(),
       });
       router.push('/menu');
     } catch (err) {
-      setError(err.message || 'Something went wrong');
+      setError(err.message || 'The verification code is invalid or expired.');
     } finally {
       setLoading(false);
     }
@@ -76,7 +101,7 @@ export default function SignupPage() {
 
             <h1 className="mt-10 text-3xl font-bold tracking-tight">Create your account</h1>
             <p className="mt-3 max-w-xs text-sm leading-6 text-white/70">
-              Save your details now so checkout, delivery updates, and repeat orders feel effortless later.
+              Start with your email or phone number, then verify it with a one-time code.
             </p>
 
             <div className="mt-8 space-y-4">
@@ -104,11 +129,15 @@ export default function SignupPage() {
                 <h2 className="mt-1 text-3xl font-bold tracking-tight text-ink-900">Set up your details</h2>
               </div>
 
+              {infoMessage && (
+                <div className="alert-success mt-6">{infoMessage}</div>
+              )}
+
               {error && (
                 <div className="alert-error mt-6">{error}</div>
               )}
 
-              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              <form onSubmit={codeSent ? handleVerifyCode : handleRequestCode} className="mt-6 space-y-4">
                 <div>
                   <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Full name</label>
                   <input
@@ -123,60 +152,57 @@ export default function SignupPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Phone number</label>
+                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                    Email or phone number
+                  </label>
                   <input
-                    type="tel"
-                    value={form.phone}
-                    onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
-                    placeholder="024 123 4567"
+                    type="text"
+                    value={form.identifier}
+                    onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
+                    placeholder="your@email.com or 0241234567"
                     required
-                    inputMode="tel"
                     className="input-field"
+                    autoComplete="username"
+                    disabled={codeSent}
                   />
                 </div>
 
-                <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Email</label>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
-                    placeholder="your@email.com"
-                    required
-                    className="input-field"
-                    autoComplete="email"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Password</label>
-                  <div className="relative">
+                {codeSent && (
+                  <div>
+                    <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                      Verification code
+                    </label>
                     <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={form.password}
-                      onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
-                      placeholder="Min. 6 characters"
+                      type="text"
+                      value={form.code}
+                      onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value }))}
+                      placeholder="Enter code"
                       required
-                      className="input-field pr-12"
-                      autoComplete="new-password"
+                      className="input-field"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((current) => !current)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-ink-500 transition-colors hover:text-ink-800"
-                    >
-                      {showPassword ? 'Hide' : 'Show'}
-                    </button>
                   </div>
-                </div>
+                )}
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !form.fullName || !form.identifier || (codeSent && !form.code)}
                   className="btn-green w-full !mt-6"
                 >
-                  {loading ? 'Creating account...' : 'Create account'}
+                  {loading ? (codeSent ? 'Verifying...' : 'Sending code...') : (codeSent ? 'Verify code' : 'Send verification code')}
                 </button>
+
+                {codeSent && (
+                  <button
+                    type="button"
+                    onClick={handleRequestCode}
+                    disabled={loading}
+                    className="w-full text-sm font-semibold text-brand-600 transition-colors hover:text-brand-700 disabled:opacity-50"
+                  >
+                    Resend code
+                  </button>
+                )}
               </form>
 
               <p className="mt-6 text-center text-base text-ink-500">
