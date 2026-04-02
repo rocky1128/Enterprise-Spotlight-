@@ -7,10 +7,11 @@ import { usePathname } from 'next/navigation';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import LocationMapPicker from './LocationMapPicker';
+import GooglePlacesModal from './GooglePlacesModal';
 import { detectCurrentLocationAddress } from '../lib/current-location';
 import { useRoutePrefetch } from '../hooks/useRoutePrefetch';
 
-function LocationActionSheet({ onClose, onUseCurrentLocation, onOpenMap, isLocating, locationStatus, locationError }) {
+function LocationActionSheet({ onClose, onUseCurrentLocation, onOpenMap, onSearchAddress, isLocating, locationStatus, locationError }) {
   return (
     <div className="fixed inset-0 z-[65] flex items-end bg-black/40 p-4 md:hidden">
       <div className="w-full rounded-[28px] bg-white p-4 shadow-float animate-slide-up">
@@ -34,9 +35,19 @@ function LocationActionSheet({ onClose, onUseCurrentLocation, onOpenMap, isLocat
         <div className="mt-4 space-y-2">
           <button
             type="button"
+            onClick={onSearchAddress}
+            className="flex w-full items-center justify-between rounded-2xl bg-brand-500 px-4 py-3 text-left text-sm font-semibold text-white"
+          >
+            <span>Search address</span>
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+            </svg>
+          </button>
+          <button
+            type="button"
             onClick={onUseCurrentLocation}
             disabled={isLocating}
-            className="flex w-full items-center justify-between rounded-2xl bg-brand-500 px-4 py-3 text-left text-sm font-semibold text-white disabled:opacity-60"
+            className="flex w-full items-center justify-between rounded-2xl border border-ink-200 px-4 py-3 text-left text-sm font-semibold text-ink-800 disabled:opacity-60"
           >
             <span>{isLocating ? 'Locating...' : 'Use my current location'}</span>
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -77,6 +88,7 @@ export default function Header() {
   const [isLocationMenuOpen, setIsLocationMenuOpen] = useState(false);
   const [isLocationSheetOpen, setIsLocationSheetOpen] = useState(false);
   const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
+  const [isPlacesModalOpen, setIsPlacesModalOpen] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState('');
   const [locationError, setLocationError] = useState('');
@@ -269,7 +281,7 @@ export default function Header() {
                       type="button"
                       onClick={() => {
                         setIsLocationMenuOpen(false);
-                        window.location.href = '/checkout';
+                        setIsPlacesModalOpen(true);
                       }}
                       className="flex w-full items-center justify-between rounded-xl border border-ink-200 px-3 py-3 text-left text-sm font-semibold text-ink-800 transition-colors hover:bg-surface-50"
                     >
@@ -331,6 +343,10 @@ export default function Header() {
           onClose={() => setIsLocationSheetOpen(false)}
           onUseCurrentLocation={handleUseCurrentLocation}
           onOpenMap={handleOpenMapPicker}
+          onSearchAddress={() => {
+            setIsLocationSheetOpen(false);
+            setIsPlacesModalOpen(true);
+          }}
           isLocating={isLocating}
           locationStatus={locationStatus}
           locationError={locationError}
@@ -361,6 +377,11 @@ export default function Header() {
           }}
         />
       )}
+
+      <GooglePlacesModal
+        isOpen={isPlacesModalOpen}
+        onClose={() => setIsPlacesModalOpen(false)}
+      />
     </>
   );
 }
