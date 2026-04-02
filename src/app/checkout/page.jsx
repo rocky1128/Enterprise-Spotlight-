@@ -540,7 +540,7 @@ export default function CheckoutPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 pb-36 sm:px-6 lg:pb-6">
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:pb-6">
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Checkout</p>

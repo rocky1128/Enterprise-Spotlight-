@@ -4,6 +4,7 @@ import { AuthProvider } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
 import { SoldOutProvider } from '../context/SoldOutContext';
 import Header from '../components/Header';
+import AppMain from '../components/AppMain';
 import BottomNav from '../components/BottomNav';
 import Footer from '../components/Footer';
 
@@ -45,9 +46,9 @@ export default function RootLayout({ children }) {
               <CartProvider>
                 <ToastProvider>
                   <Header />
-                  <main className="flex-1 overflow-x-hidden pb-20 md:pb-0">
+                  <AppMain>
                     {children}
-                  </main>
+                  </AppMain>
                   <Footer />
                   <BottomNav />
                 </ToastProvider>
