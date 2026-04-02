@@ -1,302 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState, Suspense } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getOrderById, confirmOrderPayment, getOrderTracking } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getCustomerOrderProgress } from '../../lib/order-status';
 import { initiatePayment, generateReference } from '../../lib/paystack';
-import { getMapboxAccessToken, getMapboxStyleUrl } from '../../lib/mapbox';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
-
-const MAPBOX_GL_JS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js';
-const MAPBOX_GL_CSS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css';
-const DEFAULT_CENTER = { latitude: 5.6037, longitude: -0.1870 };
-const RESTAURANT_POINT = {
-  latitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LATITUDE || 0),
-  longitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LONGITUDE || 0),
-};
-
-let mapAssetsPromise = null;
 
 function readNoteSegment(notes = '', label) {
   const segment = notes.split('|').map((part) => part.trim()).find((part) => part.startsWith(`${label}:`));
   return segment ? segment.replace(`${label}:`, '').trim() : '';
 }
 
-function parseCoordinateSegment(notes = '') {
-  const coords = readNoteSegment(notes, 'Coords');
-  if (!coords) return null;
-
-  const [latitude, longitude] = coords.split(',').map((value) => Number(value.trim()));
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    return null;
-  }
-
-  return { latitude, longitude };
-}
-
-function toLatLng(location) {
-  const latitude = Number(location?.latitude);
-  const longitude = Number(location?.longitude);
-
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    return null;
-  }
-
-  return { latitude, longitude };
-}
-
-function createMarkerElement(color, border, size = 18) {
-  const el = document.createElement('div');
-  el.style.cssText = `width:${size}px;height:${size}px;border-radius:999px;background:${color};border:3px solid ${border};box-shadow:0 6px 18px rgba(11,16,32,0.18);`;
-  return el;
-}
-
-function buildOsmStyle() {
-  return {
-    version: 8,
-    sources: {
-      osm: {
-        type: 'raster',
-        tiles: [
-          'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
-          'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
-          'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        ],
-        tileSize: 256,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        maxzoom: 19,
-      },
-    },
-    layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm', paint: {} }],
-  };
-}
-
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${src}"]`);
-    if (existing) {
-      if (existing.dataset.loaded === 'true') {
-        resolve();
-        return;
-      }
-
-      existing.addEventListener('load', resolve, { once: true });
-      existing.addEventListener('error', () => reject(new Error('Could not load the live map.')), { once: true });
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = true;
-    script.onload = () => {
-      script.dataset.loaded = 'true';
-      resolve();
-    };
-    script.onerror = () => reject(new Error('Could not load the live map.'));
-    document.body.appendChild(script);
-  });
-}
-
-function loadMapAssets() {
-  if (typeof window === 'undefined') return Promise.resolve(null);
-  if (window.mapboxgl) return Promise.resolve({ mapboxgl: window.mapboxgl });
-
-  if (!mapAssetsPromise) {
-    mapAssetsPromise = new Promise((resolve, reject) => {
-      if (!document.querySelector(`link[href="${MAPBOX_GL_CSS_URL}"]`)) {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = MAPBOX_GL_CSS_URL;
-        document.head.appendChild(link);
-      }
-
-      loadScript(MAPBOX_GL_JS_URL)
-        .then(() => resolve({ mapboxgl: window.mapboxgl }))
-        .catch(reject);
-    });
-  }
-
-  return mapAssetsPromise;
-}
-
-function formatTimeAgo(isoString) {
-  if (!isoString) return '';
-
-  const diff = Math.max(0, Math.floor((Date.now() - new Date(isoString).getTime()) / 1000));
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
-}
-
-function buildLocationLink(liveLocation) {
-  if (!liveLocation?.latitude || !liveLocation?.longitude) return '';
-  return `https://www.google.com/maps/search/?api=1&query=${liveLocation.latitude},${liveLocation.longitude}`;
-}
-
-function EmbeddedLiveMap({ tracking, customerPoint }) {
-  const mapContainerRef = useRef(null);
-  const mapRef = useRef(null);
-  const riderMarkerRef = useRef(null);
-  const customerMarkerRef = useRef(null);
-  const restaurantMarkerRef = useRef(null);
-  const isMountedRef = useRef(true);
-  const [mapReady, setMapReady] = useState(false);
-  const [mapError, setMapError] = useState('');
-
-  const riderPoint = toLatLng(tracking?.liveLocation);
-  const deliveryPoint = toLatLng(customerPoint);
-  const restaurantPoint = toLatLng(RESTAURANT_POINT);
-  const shouldShowMap = Boolean(riderPoint || deliveryPoint || restaurantPoint);
-
-  useEffect(() => {
-    if (!shouldShowMap) return undefined;
-    isMountedRef.current = true;
-
-    loadMapAssets()
-      .then(({ mapboxgl }) => {
-        if (!isMountedRef.current || !mapContainerRef.current || !mapboxgl || mapRef.current) return;
-
-        const token = getMapboxAccessToken();
-        if (token) {
-          mapboxgl.accessToken = token;
-        }
-
-        const initialPoint = riderPoint || deliveryPoint || restaurantPoint || DEFAULT_CENTER;
-        const map = new mapboxgl.Map({
-          container: mapContainerRef.current,
-          style: token ? getMapboxStyleUrl() : buildOsmStyle(),
-          center: [initialPoint.longitude, initialPoint.latitude],
-          zoom: riderPoint && deliveryPoint ? 12 : 14,
-        });
-
-        map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
-
-        map.on('load', () => {
-          if (!isMountedRef.current) return;
-          setMapReady(true);
-        });
-
-        mapRef.current = map;
-      })
-      .catch((error) => {
-        if (isMountedRef.current) {
-          setMapError(error.message || 'Could not load the live map.');
-        }
-      });
-
-    return () => {
-      isMountedRef.current = false;
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
-    };
-  }, [shouldShowMap, riderPoint?.latitude, riderPoint?.longitude, deliveryPoint?.latitude, deliveryPoint?.longitude, restaurantPoint?.latitude, restaurantPoint?.longitude]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !window.mapboxgl) return;
-
-    const points = [];
-
-    if (restaurantPoint) {
-      if (!restaurantMarkerRef.current) {
-        restaurantMarkerRef.current = new window.mapboxgl.Marker({ element: createMarkerElement('#34C759', '#1A1A2E', 16) })
-          .setPopup(new window.mapboxgl.Popup({ offset: 12 }).setText('Restaurant'))
-          .addTo(map);
-      }
-      restaurantMarkerRef.current.setLngLat([restaurantPoint.longitude, restaurantPoint.latitude]);
-      points.push([restaurantPoint.longitude, restaurantPoint.latitude]);
-    }
-
-    if (deliveryPoint) {
-      if (!customerMarkerRef.current) {
-        customerMarkerRef.current = new window.mapboxgl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff', 18) })
-          .setPopup(new window.mapboxgl.Popup({ offset: 12 }).setText('Delivery address'))
-          .addTo(map);
-      }
-      customerMarkerRef.current.setLngLat([deliveryPoint.longitude, deliveryPoint.latitude]);
-      points.push([deliveryPoint.longitude, deliveryPoint.latitude]);
-    }
-
-    if (riderPoint) {
-      if (!riderMarkerRef.current) {
-        riderMarkerRef.current = new window.mapboxgl.Marker({ element: createMarkerElement('#2563EB', '#ffffff', 20) })
-          .setPopup(new window.mapboxgl.Popup({ offset: 12 }).setText('Rider live location'))
-          .addTo(map);
-      }
-      riderMarkerRef.current.setLngLat([riderPoint.longitude, riderPoint.latitude]);
-      points.push([riderPoint.longitude, riderPoint.latitude]);
-    }
-
-    if (points.length === 1) {
-      map.easeTo({ center: points[0], zoom: 15, duration: 800 });
-      return;
-    }
-
-    if (points.length > 1) {
-      const bounds = new window.mapboxgl.LngLatBounds(points[0], points[0]);
-      points.slice(1).forEach((point) => bounds.extend(point));
-      map.fitBounds(bounds, { padding: 48, duration: 800, maxZoom: 15 });
-    }
-  }, [riderPoint?.latitude, riderPoint?.longitude, deliveryPoint?.latitude, deliveryPoint?.longitude, restaurantPoint?.latitude, restaurantPoint?.longitude]);
-
-  if (!shouldShowMap) {
-    return null;
-  }
-
-  return (
-    <div className="mt-4 overflow-hidden rounded-2xl border border-ink-200/70 bg-surface-50">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-ink-200/60">
-        <div>
-          <p className="text-sm font-semibold text-ink-900">Live map</p>
-          <p className="text-xs text-ink-500 mt-0.5">Track the rider’s latest reported position.</p>
-        </div>
-        {tracking?.liveLocation && <span className="badge-success">Live</span>}
-      </div>
-
-      <div className="relative h-[260px] w-full bg-surface-100">
-        <div ref={mapContainerRef} className="h-full w-full" />
-        {!mapReady && !mapError && (
-          <div className="absolute inset-0 flex items-center justify-center bg-surface-100/90">
-            <div className="w-7 h-7 spinner" />
-          </div>
-        )}
-        {mapError && (
-          <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-ink-500 bg-surface-100/95">
-            {mapError}
-          </div>
-        )}
-      </div>
-
-      <div className="px-4 py-3 grid grid-cols-1 gap-2 text-xs text-ink-500 sm:grid-cols-3">
-        <span className="flex items-center gap-2">
-          <span className="inline-block w-3 h-3 rounded-full bg-blue-600 border-2 border-white shadow-sm" />
-          Rider
-        </span>
-        {deliveryPoint && (
-          <span className="flex items-center gap-2">
-            <span className="inline-block w-3 h-3 rounded-full bg-[#FF3B30] border-2 border-white shadow-sm" />
-            Delivery point
-          </span>
-        )}
-        {restaurantPoint && (
-          <span className="flex items-center gap-2">
-            <span className="inline-block w-3 h-3 rounded-full bg-[#34C759] border-2 border-[#1A1A2E] shadow-sm" />
-            Restaurant
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function StatusSplash({ progress }) {
   if (progress.state === 'pending_payment') {
@@ -640,9 +360,6 @@ function OrderContent() {
 
   const progress = getCustomerOrderProgress(order, tracking?.assignment);
   const isPaid = progress.state !== 'pending_payment';
-  const scheduleLabel = readNoteSegment(order.notes, 'Schedule');
-  const zoneLabel = readNoteSegment(order.notes, 'Zone');
-  const customerPoint = parseCoordinateSegment(order.notes);
   const shouldShowTracking = !progress.isPickupOrder && progress.state !== 'pending_payment';
 
   return (
@@ -653,35 +370,54 @@ function OrderContent() {
         <div className="alert-warning mb-3">{paymentMessage}</div>
       )}
 
+      {/* Order ID + status badge */}
       <div className="card p-4 mb-3">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-2xs text-ink-500 uppercase tracking-wider font-semibold">Order #{order.id}</p>
+            <p className="text-2xs text-ink-500 uppercase tracking-wider font-semibold">Order #{order.id.slice(-6)}</p>
             <span className={`inline-block mt-1.5 ${progress.color}`}>
               {progress.label}
             </span>
           </div>
           <span className="text-xl font-bold text-ink-900 tabular-nums">{formatPrice(order.total)}</span>
         </div>
+        {order.delivery_address && (
+          <p className="mt-2 text-sm text-ink-500 leading-snug">{order.delivery_address}</p>
+        )}
       </div>
 
-      <div className="card p-4 mb-3">
-        <h3 className="font-semibold text-ink-900 text-sm mb-2.5">Fulfilment details</h3>
-        <div className="space-y-1.5 text-base text-ink-500">
-          <p>{order.order_type === 'in-person' ? 'Pickup order' : 'Delivery order'}</p>
-          {scheduleLabel && <p>{scheduleLabel}</p>}
-          {zoneLabel && <p>{zoneLabel}</p>}
-          {order.delivery_address && <p className="text-ink-700 font-medium">{order.delivery_address}</p>}
-        </div>
-      </div>
-
-      {shouldShowTracking && (
-        <div className="mb-3">
-          <LiveTrackingCard tracking={tracking} />
-          <EmbeddedLiveMap tracking={tracking} customerPoint={customerPoint} />
+      {/* Rider info card (delivery only) */}
+      {shouldShowTracking && tracking?.assignment && (
+        <div className="card p-4 mb-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-ink-900">
+                {tracking.assignment?.status === 'picked_up' || order.status === 'dispatched'
+                  ? 'Rider is on the way'
+                  : tracking.assignment?.status === 'arrived_at_restaurant'
+                    ? 'Rider has arrived at Komis'
+                    : 'Rider accepted your order'}
+              </p>
+              {tracking.rider?.name && (
+                <p className="text-sm text-ink-500 mt-0.5">{tracking.rider.name}</p>
+              )}
+            </div>
+            {tracking.rider?.phone && (
+              <a
+                href={`tel:${tracking.rider.phone}`}
+                className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-100 text-sm font-semibold text-ink-800 hover:bg-surface-200 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z" />
+                </svg>
+                Call
+              </a>
+            )}
+          </div>
         </div>
       )}
 
+      {/* Payment pending */}
       {order.status === 'pending_payment' && (
         <div className="card p-4 mb-3">
           <h3 className="font-semibold text-ink-900 text-sm mb-2">Complete your order</h3>
@@ -711,30 +447,38 @@ function OrderContent() {
         </div>
       )}
 
+      {/* Vertical progress steps */}
       {isPaid && (
         <div className="card p-5 mb-3">
-          <div className="flex items-center justify-between">
+          <p className="text-xs font-bold uppercase tracking-widest text-ink-400 mb-4">Order progress</p>
+          <div className="space-y-0">
             {progress.steps.map(({ label, done, active }, index) => {
-
+              const isLast = index === progress.steps.length - 1;
               return (
-                <div key={label} className="flex-1 flex flex-col items-center relative">
-                  {index > 0 && (
-                    <div className={`absolute top-[14px] right-1/2 w-full h-[2px] -translate-y-1/2 rounded-full ${
-                      done ? 'bg-brand-500' : 'bg-ink-100'
-                    }`} />
-                  )}
-                  <div className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                    done ? 'bg-brand-500 text-white' : 'bg-surface-100 text-ink-400'
-                  } ${active ? 'ring-4 ring-brand-200' : ''}`}>
-                    {done && !active ? (
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                      </svg>
-                    ) : index + 1}
+                <div key={label} className="flex gap-3">
+                  {/* Line + dot column */}
+                  <div className="flex flex-col items-center">
+                    <div className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-all ${
+                      done ? 'bg-brand-500' : 'bg-surface-100'
+                    } ${active ? 'ring-4 ring-brand-100' : ''}`}>
+                      {done && !active ? (
+                        <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                        </svg>
+                      ) : (
+                        <span className={`text-xs font-bold ${done ? 'text-white' : 'text-ink-400'}`}>{index + 1}</span>
+                      )}
+                    </div>
+                    {!isLast && (
+                      <div className={`w-0.5 flex-1 my-1 rounded-full ${done ? 'bg-brand-400' : 'bg-ink-100'}`} style={{ minHeight: '20px' }} />
+                    )}
                   </div>
-                  <span className={`text-[9px] mt-2 font-medium text-center leading-tight ${done ? 'text-ink-900' : 'text-ink-400'}`}>
-                    {label}
-                  </span>
+                  {/* Label */}
+                  <div className={`pb-4 flex-1 ${isLast ? 'pb-0' : ''}`}>
+                    <p className={`text-sm font-semibold leading-7 ${done ? 'text-ink-900' : 'text-ink-400'} ${active ? 'text-brand-600' : ''}`}>
+                      {label}
+                    </p>
+                  </div>
                 </div>
               );
             })}
@@ -742,6 +486,7 @@ function OrderContent() {
         </div>
       )}
 
+      {/* Items */}
       <div className="card p-4 mb-3">
         <h3 className="font-semibold text-ink-900 text-sm mb-2.5">Items</h3>
         {order.items?.map((item, index) => (
