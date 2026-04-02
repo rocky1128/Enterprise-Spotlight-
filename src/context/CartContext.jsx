@@ -43,8 +43,7 @@ const PACKAGING_OPTIONS = [
 
 const defaultPackaging = {
   type: 'rubber',
-  applyTo: 'all',
-  quantity: 0,
+  quantity: 1,
 };
 
 const defaultSchedule = {
@@ -519,10 +518,8 @@ export function CartProvider({ children }) {
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const deliveryFee = deliveryQuote.fee;
   const packagingOption = PACKAGING_OPTIONS.find((opt) => opt.key === packaging.type) || PACKAGING_OPTIONS[0];
-  const packagingQuantity = packaging.type === 'paper'
-    ? (packaging.applyTo === 'all' ? totalItems : Math.max(0, Math.min(packaging.quantity || 0, totalItems)))
-    : 0;
-  const packagingCost = packagingQuantity * packagingOption.unitPrice;
+  const packagingQuantity = 1;
+  const packagingCost = packagingOption.unitPrice;
   const total = subtotal + deliveryFee + packagingCost;
 
   return (

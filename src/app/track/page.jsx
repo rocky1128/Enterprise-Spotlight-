@@ -7,6 +7,7 @@ import { formatPrice } from '../../lib/menu-data';
 import { getCustomerOrderProgress } from '../../lib/order-status';
 import { useAuth } from '../../context/AuthContext';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
+import { supabase } from '../../lib/supabase';
 
 function formatTimeAgo(isoString) {
   if (!isoString) return '';
@@ -78,6 +79,97 @@ export default function TrackPage() {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [isAuthenticated, accessToken]);
+
+  useEffect(() => {
+    if (!orders.length) return undefined;
+
+    const trackedOrderIds = new Set(orders.map((order) => order.id));
+    const refreshTrackedOrders = async () => {
+      try {
+        if (isAuthenticated && accessToken) {
+          const latestOrders = await getMyOrders(accessToken);
+          setOrders(latestOrders);
+          setSearched(true);
+          await loadTrackingForOrders(latestOrders, guestOrderPhoneMap, accessToken);
+          return;
+        }
+
+        const latestOrders = await Promise.all(
+          orders.map(async (order) => {
+            try {
+              const refreshedOrder = await getOrderById(order.id, {
+                phone: guestOrderPhoneMap[order.id],
+              });
+              return refreshedOrder || order;
+            } catch {
+              return order;
+            }
+          }),
+        );
+
+        setOrders(latestOrders);
+        await loadTrackingForOrders(latestOrders, guestOrderPhoneMap, null);
+      } catch {
+        // Fall back to the existing polling/refresh controls.
+      }
+    };
+
+    const handleOrderEvent = (payload) => {
+      const changedOrderId = payload.new?.id || payload.old?.id;
+      if (changedOrderId && trackedOrderIds.has(changedOrderId)) {
+        refreshTrackedOrders();
+      }
+    };
+
+    const handleAssignmentEvent = (payload) => {
+      const changedOrderId = payload.new?.order_id || payload.old?.order_id;
+      if (changedOrderId && trackedOrderIds.has(changedOrderId)) {
+        refreshTrackedOrders();
+      }
+    };
+
+    const handlePresenceEvent = (payload) => {
+      const changedOrderId = payload.new?.current_order_id || payload.old?.current_order_id;
+      if (changedOrderId && trackedOrderIds.has(changedOrderId)) {
+        refreshTrackedOrders();
+      }
+    };
+
+    let ordersChannel = null;
+    let assignmentsChannel = null;
+    let presenceChannel = null;
+
+    try {
+      ordersChannel = supabase
+        .channel('tracked-orders')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, handleOrderEvent)
+        .subscribe();
+
+      assignmentsChannel = supabase
+        .channel('tracked-order-assignments')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_assignments' }, handleAssignmentEvent)
+        .subscribe();
+
+      presenceChannel = supabase
+        .channel('tracked-rider-presence')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_presence' }, handlePresenceEvent)
+        .subscribe();
+    } catch {
+      return undefined;
+    }
+
+    return () => {
+      if (ordersChannel) {
+        supabase.removeChannel(ordersChannel);
+      }
+      if (assignmentsChannel) {
+        supabase.removeChannel(assignmentsChannel);
+      }
+      if (presenceChannel) {
+        supabase.removeChannel(presenceChannel);
+      }
+    };
+  }, [orders, guestOrderPhoneMap, isAuthenticated, accessToken]);
 
   const handleAutoLoad = async () => {
     if (!accessToken) return;
