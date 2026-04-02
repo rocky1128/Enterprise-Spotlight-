@@ -1,15 +1,22 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../lib/server-supabase';
 import { buildCustomerSessionToken } from '../../../../lib/customer-session';
+import { sanitizeCustomerProfile } from '../../../../lib/customer-profile';
 import { getAuthIdentifierType, normalizeAuthIdentifier } from '../../../../lib/auth-identity';
+import { validatePassword, verifyPassword } from '../../../../lib/password';
 
 export async function POST(request) {
-  const { identifier } = await request.json();
+  const { identifier, password } = await request.json();
   const normalizedIdentifier = normalizeAuthIdentifier(identifier);
   const identifierType = getAuthIdentifierType(normalizedIdentifier);
 
   if (!identifierType) {
     return NextResponse.json({ message: 'Use a valid email address or Ghana phone number.' }, { status: 400 });
+  }
+
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    return NextResponse.json({ message: passwordError }, { status: 400 });
   }
 
   const supabase = createServerSupabaseClient();
@@ -29,6 +36,17 @@ export async function POST(request) {
     return NextResponse.json({ message: 'No account was found for that email or phone number.' }, { status: 404 });
   }
 
+  if (!data.password_hash) {
+    return NextResponse.json(
+      { message: 'This account needs a password reset before you can log in.' },
+      { status: 403 },
+    );
+  }
+
+  if (!verifyPassword(password, data.password_hash)) {
+    return NextResponse.json({ message: 'Incorrect password.' }, { status: 401 });
+  }
+
   return NextResponse.json({
     accessToken: buildCustomerSessionToken(data.id),
     user: {
@@ -36,6 +54,6 @@ export async function POST(request) {
       email: data.email || null,
       phone: data.phone || null,
     },
-    profile: data,
+    profile: sanitizeCustomerProfile(data),
   });
 }

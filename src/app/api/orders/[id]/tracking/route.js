@@ -71,6 +71,7 @@ export async function GET(request, { params }) {
       .from('rider_assignments')
       .select('*')
       .eq('order_id', params.id)
+      .neq('status', 'declined')
       .order('assigned_at', { ascending: false })
       .limit(1)
       .maybeSingle(),

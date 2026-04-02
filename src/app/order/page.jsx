@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { getOrderById, confirmOrderPayment, getOrderTracking } from '../../lib/orders';
+import { getOrderById, confirmOrderPayment, getOrderTracking, submitOrderRatings } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getCustomerOrderProgress } from '../../lib/order-status';
 import { initiatePayment, generateReference } from '../../lib/paystack';
@@ -205,6 +205,43 @@ function LiveTrackingCard({ tracking }) {
   );
 }
 
+function RatingSelector({ title, subtitle, value, onChange }) {
+  return (
+    <div className="rounded-2xl border border-ink-200/60 bg-surface-50 px-4 py-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-ink-900">{title}</p>
+          <p className="mt-0.5 text-xs text-ink-500">{subtitle}</p>
+        </div>
+        <span className="text-xs font-semibold text-ink-400">{value ? `${value}/5` : 'Tap to rate'}</span>
+      </div>
+
+      <div className="mt-3 flex items-center gap-2">
+        {[1, 2, 3, 4, 5].map((star) => {
+          const active = star <= value;
+          return (
+            <button
+              key={star}
+              type="button"
+              onClick={() => onChange(star)}
+              className={`flex h-10 w-10 items-center justify-center rounded-2xl border transition-colors ${
+                active
+                  ? 'border-amber-300 bg-amber-50 text-amber-500'
+                  : 'border-ink-100 bg-white text-ink-300 hover:border-amber-200 hover:text-amber-400'
+              }`}
+              aria-label={`${star} star${star === 1 ? '' : 's'}`}
+            >
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.5a.6.6 0 011.04 0l2.33 4.72 5.21.76a.6.6 0 01.33 1.02l-3.77 3.68.89 5.19a.6.6 0 01-.87.63L12 17.06 7.35 19.5a.6.6 0 01-.87-.63l.89-5.19-3.77-3.68a.6.6 0 01.33-1.02l5.21-.76 2.34-4.72z" />
+              </svg>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function OrderContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get('id');
@@ -216,6 +253,12 @@ function OrderContent() {
   const [loading, setLoading] = useState(true);
   const [isRetrying, setIsRetrying] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState('');
+  const [ratings, setRatings] = useState({ food: 0, rider: 0 });
+  const [ratingsSaving, setRatingsSaving] = useState(false);
+  const [ratingsMessage, setRatingsMessage] = useState('');
+  const [ratingsMessageTone, setRatingsMessageTone] = useState('success');
+  const [ratingsDirty, setRatingsDirty] = useState(false);
+  const ratingsOrderIdRef = useRef('');
 
   useRoutePrefetch(['/menu', '/track', '/cart']);
 
@@ -339,6 +382,22 @@ function OrderContent() {
     };
   }, [orderId, accessToken, guestPhone]);
 
+  useEffect(() => {
+    if (!order?.id) return;
+
+    const nextRatings = {
+      food: Number(order.food_rating) || 0,
+      rider: Number(order.rider_rating) || 0,
+    };
+    const isNewOrder = ratingsOrderIdRef.current !== order.id;
+
+    if (isNewOrder || !ratingsDirty) {
+      ratingsOrderIdRef.current = order.id;
+      setRatings(nextRatings);
+      setRatingsDirty(false);
+    }
+  }, [order?.id, order?.food_rating, order?.rider_rating, ratingsDirty]);
+
   const handleRetryPayment = async () => {
     if (!order) return;
     setIsRetrying(true);
@@ -391,6 +450,60 @@ function OrderContent() {
     }
   };
 
+  const progress = getCustomerOrderProgress(order, tracking?.assignment);
+  const isPaid = progress.state !== 'pending_payment';
+  const shouldShowTracking = !progress.isPickupOrder && progress.state !== 'pending_payment';
+  const canRateOrder = progress.state === 'picked_up' || progress.state === 'delivered';
+  const canRateRider = canRateOrder && !progress.isPickupOrder && !!tracking?.assignment;
+  const savedFoodRating = Number(order?.food_rating) || 0;
+  const savedRiderRating = Number(order?.rider_rating) || 0;
+  const ratingsSaved = savedFoodRating > 0 && (!canRateRider || savedRiderRating > 0);
+  const ratingsReady = ratings.food > 0 && (!canRateRider || ratings.rider > 0);
+
+  const handleRatingsSubmit = async () => {
+    if (!order || !ratingsReady || ratingsSaving) return;
+
+    setRatingsSaving(true);
+    setRatingsMessage('');
+    setRatingsMessageTone('success');
+
+    try {
+      const updatedOrder = await submitOrderRatings(
+        order.id,
+        {
+          foodRating: ratings.food,
+          ...(canRateRider ? { riderRating: ratings.rider } : {}),
+        },
+        {
+          accessToken,
+          phone: guestPhone,
+        },
+      );
+
+      if (updatedOrder) {
+        setOrder(updatedOrder);
+        setTracking((current) => (
+          current
+            ? {
+                ...current,
+                order: updatedOrder,
+              }
+            : current
+        ));
+      }
+
+      setRatingsDirty(false);
+      setRatingsMessageTone('success');
+      setRatingsMessage(ratingsSaved ? 'Your ratings have been updated.' : 'Thanks for rating your order.');
+      showToast('Thanks for sharing your ratings.', 'success');
+    } catch (error) {
+      setRatingsMessageTone('error');
+      setRatingsMessage(error.message || 'Could not save your ratings right now.');
+    } finally {
+      setRatingsSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -408,10 +521,6 @@ function OrderContent() {
       </div>
     );
   }
-
-  const progress = getCustomerOrderProgress(order, tracking?.assignment);
-  const isPaid = progress.state !== 'pending_payment';
-  const shouldShowTracking = !progress.isPickupOrder && progress.state !== 'pending_payment';
 
   return (
     <div className="max-w-lg mx-auto px-4 sm:px-6 py-6">
@@ -549,6 +658,63 @@ function OrderContent() {
           </div>
         ))}
       </div>
+
+      {canRateOrder && (
+        <div className="card p-4 mb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-ink-900">Rate your order</h3>
+              <p className="mt-1 text-xs text-ink-500">
+                {canRateRider
+                  ? 'Rate the food and the rider separately.'
+                  : 'Tell us how the food was.'}
+              </p>
+            </div>
+            {ratingsSaved && (
+              <span className="badge-success">Saved</span>
+            )}
+          </div>
+
+          <div className="mt-4 space-y-3">
+            <RatingSelector
+              title="Food rating"
+              subtitle="How was the meal?"
+              value={ratings.food}
+              onChange={(value) => {
+                setRatingsDirty(true);
+                setRatings((current) => ({ ...current, food: value }));
+              }}
+            />
+
+            {canRateRider && (
+              <RatingSelector
+                title="Rider rating"
+                subtitle={tracking?.rider?.name ? `How was ${tracking.rider.name}?` : 'How was the delivery rider?'}
+                value={ratings.rider}
+                onChange={(value) => {
+                  setRatingsDirty(true);
+                  setRatings((current) => ({ ...current, rider: value }));
+                }}
+              />
+            )}
+          </div>
+
+          {ratingsMessage && (
+            <div className={`mt-4 ${ratingsMessageTone === 'error' ? 'alert-error' : 'alert-success'}`}>
+              {ratingsMessage}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleRatingsSubmit}
+            disabled={!ratingsReady || ratingsSaving}
+            className="btn-green mt-4 w-full disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {ratingsSaving ? 'Saving ratings...' : ratingsSaved ? 'Update ratings' : 'Save ratings'}
+          </button>
+        </div>
+      )}
 
       <div className="space-y-2.5 mt-6">
         <Link href="/menu" className="btn-green w-full text-center block">Order again</Link>

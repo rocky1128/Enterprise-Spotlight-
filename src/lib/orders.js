@@ -98,3 +98,21 @@ export async function getOrderTracking(orderId, options = {}) {
 
   return readJson(response, 'Failed to load live tracking');
 }
+
+export async function submitOrderRatings(orderId, payload, options = {}) {
+  const searchParams = new URLSearchParams();
+
+  if (options.phone) {
+    searchParams.set('phone', options.phone);
+  }
+
+  const query = searchParams.toString();
+  const response = await fetch(`/api/orders/${orderId}${query ? `?${query}` : ''}`, {
+    method: 'PATCH',
+    headers: buildHeaders(options.accessToken, true),
+    body: JSON.stringify(payload),
+  });
+
+  const data = await readJson(response, 'Failed to save your ratings');
+  return data.order ?? null;
+}

@@ -27,13 +27,7 @@ async function loadOrder(id) {
   return data;
 }
 
-export async function GET(request, { params }) {
-  const order = normalizeOrder(await loadOrder(params.id));
-
-  if (!order) {
-    return NextResponse.json({ order: null }, { status: 404, headers: NO_STORE_HEADERS });
-  }
-
+async function isAuthorizedForOrder(request, order) {
   const { accessToken, user } = await getAuthenticatedUser(request);
 
   if (user && accessToken) {
@@ -45,15 +39,112 @@ export async function GET(request, { params }) {
       .single();
 
     if (profile?.phone && normalizePhone(profile.phone) === normalizePhone(order.customer_phone)) {
-      return NextResponse.json({ order }, { headers: NO_STORE_HEADERS });
+      return true;
     }
   }
 
   const phone = request.nextUrl.searchParams.get('phone') || '';
 
   if (normalizePhone(phone) && normalizePhone(phone) === normalizePhone(order.customer_phone)) {
+    return true;
+  }
+
+  return false;
+}
+
+async function loadLatestAssignment(orderId) {
+  const supabase = createServerSupabaseClient();
+  const { data } = await supabase
+    .from('rider_assignments')
+    .select('id, rider_id, status')
+    .eq('order_id', orderId)
+    .neq('status', 'declined')
+    .order('assigned_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return data || null;
+}
+
+function isValidRating(value) {
+  return Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
+export async function GET(request, { params }) {
+  const order = normalizeOrder(await loadOrder(params.id));
+
+  if (!order) {
+    return NextResponse.json({ order: null }, { status: 404, headers: NO_STORE_HEADERS });
+  }
+
+  const authorized = await isAuthorizedForOrder(request, order);
+
+  if (authorized) {
     return NextResponse.json({ order }, { headers: NO_STORE_HEADERS });
   }
 
   return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+}
+
+export async function PATCH(request, { params }) {
+  const order = normalizeOrder(await loadOrder(params.id));
+
+  if (!order) {
+    return NextResponse.json({ order: null }, { status: 404, headers: NO_STORE_HEADERS });
+  }
+
+  const authorized = await isAuthorizedForOrder(request, order);
+
+  if (!authorized) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403, headers: NO_STORE_HEADERS });
+  }
+
+  const body = await request.json();
+  const foodRating = Number(body.foodRating);
+  const isPickupOrder = order.order_type === 'in-person';
+
+  if (!['picked_up', 'delivered'].includes(order.status)) {
+    return NextResponse.json(
+      { message: 'You can rate this order after it has been completed.' },
+      { status: 409, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  if (!isValidRating(foodRating)) {
+    return NextResponse.json(
+      { message: 'Food rating must be between 1 and 5 stars.' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const assignment = isPickupOrder ? null : await loadLatestAssignment(params.id);
+  const riderRating = assignment ? Number(body.riderRating) : null;
+
+  if (assignment && !isValidRating(riderRating)) {
+    return NextResponse.json(
+      { message: 'Rider rating must be between 1 and 5 stars.' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const supabase = createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from('orders')
+    .update({
+      food_rating: foodRating,
+      rider_rating: assignment ? riderRating : null,
+      rated_at: new Date().toISOString(),
+    })
+    .eq('id', params.id)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return NextResponse.json(
+      { message: 'Could not save your rating right now.' },
+      { status: 500, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  return NextResponse.json({ order: normalizeOrder(data) }, { headers: NO_STORE_HEADERS });
 }

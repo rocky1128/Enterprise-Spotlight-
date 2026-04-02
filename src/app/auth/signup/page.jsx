@@ -10,7 +10,7 @@ import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/au
 export default function SignupPage() {
   const router = useRouter();
   const { signUp } = useAuth();
-  const [form, setForm] = useState({ fullName: '', identifier: '' });
+  const [form, setForm] = useState({ fullName: '', identifier: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -26,12 +26,15 @@ export default function SignupPage() {
     if (!form.fullName.trim()) return setError('Full name is required');
     const identifierError = getAuthIdentifierError(form.identifier);
     if (identifierError) return setError(identifierError);
+    if (!form.password.trim()) return setError('Password is required');
+    if (form.password.length < 6) return setError('Password must be at least 6 characters');
 
     setLoading(true);
     try {
       await signUp({
         identifier: normalizeAuthIdentifier(form.identifier),
         fullName: form.fullName.trim(),
+        password: form.password,
       });
       router.push('/menu');
     } catch (err) {
@@ -131,11 +134,28 @@ export default function SignupPage() {
                     className="input-field"
                     autoComplete="username"
                   />
-                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+                    placeholder="Create a password"
+                    required
+                    minLength={6}
+                    className="input-field"
+                    autoComplete="new-password"
+                  />
+                  <p className="mt-1 text-xs text-ink-400">Use at least 6 characters.</p>
+                </div>
 
                 <button
                   type="submit"
-                  disabled={loading || !form.fullName || !form.identifier}
+                  disabled={loading || !form.fullName || !form.identifier || !form.password}
                   className="btn-green w-full !mt-6"
                 >
                   {loading ? 'Creating account...' : 'Create account'}

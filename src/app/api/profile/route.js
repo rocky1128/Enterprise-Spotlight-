@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+import { sanitizeCustomerProfile } from '../../../lib/customer-profile';
 
 export async function GET(request) {
   const { accessToken, user } = await getAuthenticatedUser(request);
@@ -19,7 +20,7 @@ export async function GET(request) {
     return NextResponse.json({ message: 'Failed to load profile' }, { status: 500 });
   }
 
-  return NextResponse.json({ profile: data });
+  return NextResponse.json({ profile: sanitizeCustomerProfile(data) });
 }
 
 export async function PATCH(request) {
@@ -51,5 +52,5 @@ export async function PATCH(request) {
     return NextResponse.json({ message: 'Failed to update profile' }, { status: 500 });
   }
 
-  return NextResponse.json({ profile: data });
+  return NextResponse.json({ profile: sanitizeCustomerProfile(data) });
 }

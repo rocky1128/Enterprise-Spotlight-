@@ -113,7 +113,7 @@ export function AuthProvider({ children }) {
     };
   }, [applySession, fetchProfile]);
 
-  const signUp = async ({ identifier, fullName }) => {
+  const signUp = async ({ identifier, fullName, password }) => {
     const response = await fetch('/api/auth/signup', {
       method: 'POST',
       headers: {
@@ -122,6 +122,7 @@ export function AuthProvider({ children }) {
       body: JSON.stringify({
         identifier,
         fullName,
+        password,
       }),
     });
 
@@ -140,7 +141,7 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const signIn = async ({ identifier }) => {
+  const signIn = async ({ identifier, password }) => {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
       headers: {
@@ -148,6 +149,7 @@ export function AuthProvider({ children }) {
       },
       body: JSON.stringify({
         identifier,
+        password,
       }),
     });
 

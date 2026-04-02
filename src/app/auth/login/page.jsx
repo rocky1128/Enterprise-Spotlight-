@@ -10,7 +10,7 @@ import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/au
 export default function LoginPage() {
   const router = useRouter();
   const { signIn } = useAuth();
-  const [form, setForm] = useState({ identifier: '' });
+  const [form, setForm] = useState({ identifier: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -29,10 +29,18 @@ export default function LoginPage() {
       return;
     }
 
+    if (!form.password.trim()) {
+      setError('Enter your password.');
+      return;
+    }
+
     setLoading(true);
 
     try {
-      await signIn({ identifier: normalizeAuthIdentifier(form.identifier) });
+      await signIn({
+        identifier: normalizeAuthIdentifier(form.identifier),
+        password: form.password,
+      });
       router.push('/menu');
     } catch (err) {
       setError(err.message || 'We could not log you in.');
@@ -100,11 +108,26 @@ export default function LoginPage() {
                     className="input-field"
                     autoComplete="username"
                   />
-                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+                    placeholder="Enter your password"
+                    required
+                    className="input-field"
+                    autoComplete="current-password"
+                  />
+                </div>
 
                 <button
                   type="submit"
-                  disabled={loading || !form.identifier}
+                  disabled={loading || !form.identifier || !form.password}
                   className="!mt-6 w-full rounded-2xl bg-[#D93025] px-6 py-3 text-base font-semibold text-white shadow-[0_12px_30px_rgba(217,48,37,0.22)] transition-all duration-150 hover:bg-[#b6251c] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D93025]/35 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#f2b8b4] disabled:text-white/85 disabled:shadow-none disabled:active:scale-100"
                 >
                   {loading ? 'Logging in...' : 'Log in'}

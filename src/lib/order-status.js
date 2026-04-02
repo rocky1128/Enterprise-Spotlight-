@@ -55,7 +55,7 @@ const STATUS_ALIASES = {
 };
 
 const GENERIC_COMPLETED_STATUSES = ['complete', 'completed', 'fulfilled', 'served'];
-const DELIVERY_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Rider assigned', 'Rider accepted', 'Rider at Komis', 'On the way', 'Delivered'];
+const DELIVERY_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Rider assigned', 'Rider accepted order', 'Rider at Komis', 'On the way', 'Delivered'];
 const PICKUP_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Picked up'];
 
 const DELIVERY_STATUS_META = {
@@ -63,7 +63,7 @@ const DELIVERY_STATUS_META = {
   preparing: { label: 'Preparing', color: 'badge-warning', step: 1 },
   ready: { label: 'Ready for rider', color: 'badge-success', step: 2 },
   rider_assigned: { label: 'Rider assigned', color: 'badge-warning', step: 3 },
-  rider_accepted: { label: 'Rider accepted', color: 'badge-warning', step: 4 },
+  rider_accepted: { label: 'Rider accepted order', color: 'badge-warning', step: 4 },
   rider_at_restaurant: { label: 'Rider at Komis', color: 'badge-warning', step: 5 },
   on_the_way: { label: 'On the way', color: 'badge-warning', step: 6 },
   delivered: { label: 'Delivered', color: 'badge-success', step: 7 },
@@ -201,7 +201,7 @@ export function getCustomerOrderProgress(order = {}, assignment = null) {
           ? ['Rider assigned']
           : []),
         ...(matchesAnyStatus(assignmentStatus, ['accepted', 'arrived_at_restaurant', 'picked_up', 'delivered'])
-          ? ['Rider accepted']
+          ? ['Rider accepted order']
           : []),
         ...(matchesAnyStatus(assignmentStatus, ['arrived_at_restaurant', 'picked_up', 'delivered'])
           ? ['Rider at Komis']

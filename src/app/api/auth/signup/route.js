@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../lib/server-supabase';
 import { buildCustomerSessionToken } from '../../../../lib/customer-session';
+import { sanitizeCustomerProfile } from '../../../../lib/customer-profile';
 import { getAuthIdentifierType, normalizeAuthIdentifier } from '../../../../lib/auth-identity';
+import { hashPassword, validatePassword } from '../../../../lib/password';
 
-function buildCustomerPayload({ fullName, identifier }) {
+function buildCustomerPayload({ fullName, identifier, password }) {
   const normalizedIdentifier = normalizeAuthIdentifier(identifier);
   const identifierType = getAuthIdentifierType(normalizedIdentifier);
 
@@ -15,19 +17,25 @@ function buildCustomerPayload({ fullName, identifier }) {
       full_name: fullName.trim(),
       email: identifierType === 'email' ? normalizedIdentifier : null,
       phone: identifierType === 'phone' ? normalizedIdentifier : null,
+      password_hash: hashPassword(password),
       created_at: new Date().toISOString(),
     },
   };
 }
 
 export async function POST(request) {
-  const { fullName, identifier } = await request.json();
+  const { fullName, identifier, password } = await request.json();
 
   if (!fullName?.trim()) {
     return NextResponse.json({ message: 'Full name is required.' }, { status: 400 });
   }
 
-  const { identifierType, normalizedIdentifier, customer } = buildCustomerPayload({ fullName, identifier });
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    return NextResponse.json({ message: passwordError }, { status: 400 });
+  }
+
+  const { identifierType, normalizedIdentifier, customer } = buildCustomerPayload({ fullName, identifier, password });
 
   if (!identifierType) {
     return NextResponse.json({ message: 'Use a valid email address or Ghana phone number.' }, { status: 400 });
@@ -67,6 +75,6 @@ export async function POST(request) {
       email: data.email || null,
       phone: data.phone || null,
     },
-    profile: data,
+    profile: sanitizeCustomerProfile(data),
   });
 }
