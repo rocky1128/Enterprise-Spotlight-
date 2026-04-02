@@ -4,16 +4,31 @@ import { extractCustomerIdFromSessionToken } from './customer-session';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
+async function noStoreFetch(input, init = {}) {
+  return fetch(input, {
+    ...init,
+    cache: 'no-store',
+    next: {
+      ...(init.next || {}),
+      revalidate: 0,
+    },
+  });
+}
+
 function buildOptions(accessToken) {
   const options = {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: {
+      fetch: noStoreFetch,
+    },
   };
 
   if (accessToken && !extractCustomerIdFromSessionToken(accessToken)) {
     options.global = {
+      ...options.global,
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
