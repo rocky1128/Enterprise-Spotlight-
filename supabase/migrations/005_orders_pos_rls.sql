@@ -5,19 +5,24 @@
 -- Supabase RLS, so status changes never reach the customer site.
 -- ============================================================
 
+-- Drop existing policies first so this script is safe to re-run
+DROP POLICY IF EXISTS "Allow anon order reads" ON public.orders;
+DROP POLICY IF EXISTS "Allow anon order updates" ON public.orders;
+DROP POLICY IF EXISTS "Allow anon order inserts" ON public.orders;
+
 -- Allow anyone to read any order (POS, rider app, ordering site)
-CREATE POLICY IF NOT EXISTS "Allow anon order reads"
+CREATE POLICY "Allow anon order reads"
   ON public.orders FOR SELECT
   USING (true);
 
 -- Allow anyone to update any order (POS staff marking ready/paid,
 -- rider app updating dispatch status)
-CREATE POLICY IF NOT EXISTS "Allow anon order updates"
+CREATE POLICY "Allow anon order updates"
   ON public.orders FOR UPDATE
   USING (true)
   WITH CHECK (true);
 
 -- Allow anyone to insert orders (guest checkout + POS new orders)
-CREATE POLICY IF NOT EXISTS "Allow anon order inserts"
+CREATE POLICY "Allow anon order inserts"
   ON public.orders FOR INSERT
   WITH CHECK (true);
