@@ -540,7 +540,7 @@ export default function CheckoutPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:pb-6">
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-12 sm:px-6 lg:pb-8">
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Checkout</p>
@@ -1028,8 +1028,6 @@ export default function CheckoutPage() {
                   <span className="font-bold text-ink-900">{formatPrice(Math.max(0, total - loyaltyDiscount - referralDiscount))}</span>
                 </div>
               </div>
-
-              {paymentError && <div className="alert-error mt-4">{paymentError}</div>}
             </CheckoutCard>
           </div>
         </div>

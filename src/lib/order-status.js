@@ -76,6 +76,10 @@ const PICKUP_STATUS_META = {
   picked_up: { label: 'Picked up', color: 'badge-success', step: 3 },
 };
 
+function matchesAnyStatus(status, values) {
+  return values.includes(status);
+}
+
 function normalizeRawStatus(value) {
   return String(value || '')
     .trim()
@@ -187,6 +191,26 @@ export function getCustomerOrderProgress(order = {}, assignment = null) {
   const metaMap = pickupOrder ? PICKUP_STATUS_META : DELIVERY_STATUS_META;
   const timelineLabels = pickupOrder ? PICKUP_TIMELINE_STEPS : DELIVERY_TIMELINE_STEPS;
   const meta = metaMap[state] || metaMap.pending_payment;
+  const doneSteps = pickupOrder
+    ? new Set(timelineLabels.filter((label, index) => meta.step >= index))
+    : new Set([
+        ...(state !== 'pending_payment' ? ['Confirmed'] : []),
+        ...(state !== 'pending_payment' ? ['Preparing'] : []),
+        ...(matchesAnyStatus(normalizedOrder.status, ['ready', 'dispatched', 'delivered']) ? ['Ready'] : []),
+        ...(matchesAnyStatus(assignmentStatus, ['assigned', 'accepted', 'arrived_at_restaurant', 'picked_up', 'delivered'])
+          ? ['Rider assigned']
+          : []),
+        ...(matchesAnyStatus(assignmentStatus, ['accepted', 'arrived_at_restaurant', 'picked_up', 'delivered'])
+          ? ['Rider accepted']
+          : []),
+        ...(matchesAnyStatus(assignmentStatus, ['arrived_at_restaurant', 'picked_up', 'delivered'])
+          ? ['Rider at Komis']
+          : []),
+        ...(normalizedOrder.status === 'dispatched' || matchesAnyStatus(assignmentStatus, ['picked_up', 'delivered'])
+          ? ['On the way']
+          : []),
+        ...(state === 'delivered' ? ['Delivered'] : []),
+      ]);
 
   return {
     state,
@@ -198,7 +222,7 @@ export function getCustomerOrderProgress(order = {}, assignment = null) {
     assignmentStatus,
     steps: timelineLabels.map((label, index) => ({
       label,
-      done: meta.step >= index,
+      done: doneSteps.has(label),
       active: meta.step === index,
     })),
   };
