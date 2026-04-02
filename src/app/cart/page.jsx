@@ -229,7 +229,7 @@ export default function CartPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 pb-40 pt-5 sm:px-6">
+    <div className="mx-auto max-w-lg px-4 pb-24 pt-5 sm:px-6 md:pb-12">
       <h1 className="text-2xl font-bold tracking-tight text-ink-900 mb-5">Checkout</h1>
 
       <div className="space-y-3">
@@ -612,7 +612,7 @@ export default function CartPage() {
       </div>
 
       {/* ── STICKY PLACE ORDER BUTTON ── */}
-      <div className="fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-md border-t border-ink-100 px-4 py-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
+      <div className="fixed inset-x-0 z-40 border-t border-ink-100 bg-white/95 px-4 py-3 shadow-nav backdrop-blur-md bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] md:bottom-0 md:pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
         <div className="max-w-lg mx-auto">
           <button
             type="button"
