@@ -720,6 +720,17 @@ export default function CheckoutPage() {
                 ))}
               </div>
               {errors.paymentMethod && <p className="mt-3 text-sm text-brand-600">{errors.paymentMethod}</p>}
+
+              <button
+                type="button"
+                onClick={handlePlaceOrder}
+                disabled={isProcessing}
+                className="mt-5 w-full rounded-full bg-brand-500 px-6 py-4 text-base font-bold text-white transition-colors hover:bg-brand-600 disabled:opacity-60 lg:hidden"
+              >
+                {isProcessing ? 'Opening Paystack...' : `Place Order • ${formatPrice(Math.max(0, total - loyaltyDiscount - referralDiscount))}`}
+              </button>
+
+              {paymentError && <div className="alert-error mt-4 lg:hidden">{paymentError}</div>}
             </CheckoutCard>
             <CheckoutCard
               title={orderType === 'delivery' ? 'Delivery' : 'Pickup'}
@@ -1020,7 +1031,7 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {paymentError && <div className="alert-error mt-4">{paymentError}</div>}
+              {paymentError && <div className="alert-error mt-4 hidden lg:block">{paymentError}</div>}
 
               <button
                 type="button"
@@ -1042,16 +1053,6 @@ export default function CheckoutPage() {
           isProcessing={false}
           actionLabel={orderType === 'delivery' ? 'Confirm location' : 'Continue'}
           onAction={handleContinueToPayment}
-        />
-      )}
-
-      {step === 'payment' && (
-        <StickyCheckoutBar
-          step={step}
-          total={total}
-          isProcessing={isProcessing}
-          actionLabel="Place order"
-          onAction={handlePlaceOrder}
         />
       )}
 
