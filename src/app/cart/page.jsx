@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import GooglePlacesModal from '../../components/GooglePlacesModal';
+import LocationMapPicker from '../../components/LocationMapPicker';
 import { formatPrice } from '../../lib/menu-data';
 import { createOrder, confirmOrderPayment } from '../../lib/orders';
 import { generateReference, initiatePayment, preloadPaymentClient } from '../../lib/paystack';
@@ -14,7 +15,6 @@ import { formatScheduleLabel, getAvailableScheduleSlots } from '../../lib/schedu
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
-const SERVICE_FEE = 2;
 
 const PAYMENT_OPTIONS = [
   { key: 'mobile_money', label: 'Mobile Money', sub: 'MTN, Telecel or AirtelTigo via Paystack', channels: ['mobile_money'] },
@@ -54,6 +54,7 @@ export default function CartPage() {
     updateCustomerAddress,
     deliveryZone,
     isResolvingDeliveryQuote,
+    restaurantLocation,
     schedule,
     setSchedule,
     packagingCost,
@@ -63,6 +64,7 @@ export default function CartPage() {
   const { showToast } = useToast();
 
   const [isPlacesModalOpen, setIsPlacesModalOpen] = useState(false);
+  const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
   const [promoExpanded, setPromoExpanded] = useState(false);
   const [promoCode, setPromoCode] = useState('');
   const [promoStatus, setPromoStatus] = useState(''); // '' | 'validating' | 'valid' | 'invalid'
@@ -89,7 +91,7 @@ export default function CartPage() {
   }, [profile?.full_name, profile?.phone]);
 
   const totalDiscount = promoDiscount;
-  const finalTotal = Math.max(0, subtotal + (orderType === 'delivery' ? deliveryFee : 0) + packagingCost + SERVICE_FEE - totalDiscount);
+  const finalTotal = Math.max(0, subtotal + (orderType === 'delivery' ? deliveryFee : 0) + packagingCost - totalDiscount);
 
   const handleApplyPromo = async () => {
     if (!promoCode.trim()) return;
@@ -190,7 +192,7 @@ export default function CartPage() {
           }
           clearCart();
           setDraftOrderId(null);
-          router.push(`/order?id=${order.id}&ref=${transaction.reference}`);
+          router.push(`/order?id=${order.id}&ref=${transaction.reference}&phone=${encodeURIComponent(normalizedPhone)}`);
         },
         onCancel: () => {
           setPaymentError('Payment cancelled. Your order is still saved — you can try again.');
@@ -273,7 +275,7 @@ export default function CartPage() {
 
         {/* ── 2. DELIVERY OR PICKUP ── */}
         <SectionCard>
-          <SectionHeader title="Fulfilment" />
+          <SectionHeader title="Delivery or pickup?" />
           <div className="px-4 pb-4 space-y-2">
             {[
               {
@@ -362,20 +364,32 @@ export default function CartPage() {
             <SectionHeader title="Delivery address" />
             <div className="px-4 pb-4 space-y-3">
               {customerInfo.address ? (
-                <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-surface-50 border border-ink-100">
-                  <div className="flex items-start gap-2.5">
-                    <svg className="w-4 h-4 text-brand-500 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-                    </svg>
-                    <p className="text-sm text-ink-800 font-medium leading-snug">{customerInfo.address}</p>
+                <div className="rounded-xl bg-surface-50 border border-ink-100 overflow-hidden">
+                  <div className="flex items-start justify-between gap-3 p-3">
+                    <div className="flex items-start gap-2.5">
+                      <svg className="w-4 h-4 text-brand-500 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+                      </svg>
+                      <p className="text-sm text-ink-800 font-medium leading-snug">{customerInfo.address}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsPlacesModalOpen(true)}
+                      className="text-xs font-semibold text-brand-600 hover:text-brand-700 flex-shrink-0"
+                    >
+                      Change
+                    </button>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setIsPlacesModalOpen(true)}
-                    className="text-xs font-semibold text-brand-600 hover:text-brand-700 flex-shrink-0"
+                    onClick={() => setIsMapPickerOpen(true)}
+                    className="w-full flex items-center gap-2 px-3 py-2 border-t border-ink-100 text-xs font-semibold text-ink-500 hover:bg-surface-100 hover:text-ink-800 transition-colors"
                   >
-                    Change
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498l4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 00-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0z" />
+                    </svg>
+                    Adjust pin on map
                   </button>
                 </div>
               ) : (
@@ -510,10 +524,6 @@ export default function CartPage() {
                 <span className="font-medium text-ink-900">{formatPrice(packagingCost)}</span>
               </div>
             )}
-            <div className="flex justify-between text-ink-600">
-              <span>Service fee</span>
-              <span className="font-medium text-ink-900">{formatPrice(SERVICE_FEE)}</span>
-            </div>
             <div className="border-t border-ink-100 pt-2.5 flex justify-between">
               <span className="text-base font-bold text-ink-900">Total</span>
               <span className="text-base font-bold text-ink-900">{formatPrice(finalTotal)}</span>
@@ -525,13 +535,7 @@ export default function CartPage() {
         <SectionCard>
           <SectionHeader title="Payment" />
           <div className="px-4 pb-4 space-y-2">
-            <div className="flex items-center gap-2 mb-3">
-              <svg className="w-5 h-5 text-ink-400" viewBox="0 0 24 24" fill="none" strokeWidth={1.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
-              </svg>
-              <span className="text-xs text-ink-500 font-medium">Secure payment via Paystack</span>
-            </div>
-            {PAYMENT_OPTIONS.map((opt) => (
+              {PAYMENT_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
@@ -596,6 +600,30 @@ export default function CartPage() {
       </div>
 
       <GooglePlacesModal isOpen={isPlacesModalOpen} onClose={() => setIsPlacesModalOpen(false)} />
+
+      {isMapPickerOpen && (
+        <div className="fixed inset-0 z-[300] bg-black/60 flex items-end md:items-center md:justify-center">
+          <div className="w-full md:max-w-xl md:rounded-3xl overflow-hidden bg-white shadow-2xl">
+            <LocationMapPicker
+              initialLocation={{
+                latitude: customerInfo.latitude,
+                longitude: customerInfo.longitude,
+                label: customerInfo.address,
+                fullAddress: customerInfo.address,
+              }}
+              restaurantLocation={restaurantLocation}
+              onClose={() => setIsMapPickerOpen(false)}
+              onConfirm={(location) => {
+                updateCustomerAddress(location.fullAddress || location.label || customerInfo.address, {
+                  latitude: location.latitude,
+                  longitude: location.longitude,
+                }, { confirmed: true, source: 'map_pin' });
+                setIsMapPickerOpen(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
