@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCart } from '../../context/CartContext';
@@ -11,7 +11,7 @@ import { createOrder, confirmOrderPayment } from '../../lib/orders';
 import { generateReference, initiatePayment, preloadPaymentClient } from '../../lib/paystack';
 import { searchAddressSuggestions } from '../../lib/geocoding';
 import { detectCurrentLocationAddress } from '../../lib/current-location';
-import { formatScheduleLabel, getAvailableScheduleSlots } from '../../lib/scheduling';
+import { formatScheduleLabel } from '../../lib/scheduling';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
@@ -114,7 +114,7 @@ function PaymentMethodOption({ option, selected, onSelect }) {
   );
 }
 
-function OrderTypeToggle({ orderType, onChange }) {
+function OrderTypeToggle({ orderType, onChange, deliveryDisabled }) {
   return (
     <div className="inline-flex rounded-full border border-ink-200 bg-white p-1">
       {[
@@ -124,11 +124,14 @@ function OrderTypeToggle({ orderType, onChange }) {
         <button
           key={option.key}
           type="button"
-          onClick={() => onChange(option.key)}
+          onClick={() => !((option.key === 'delivery') && deliveryDisabled) && onChange(option.key)}
+          disabled={(option.key === 'delivery') && deliveryDisabled}
           className={`rounded-full px-7 py-3 text-base font-semibold transition-colors ${
-            orderType === option.key
-              ? 'bg-brand-500 text-white shadow-btn'
-              : 'text-ink-700 hover:bg-surface-50'
+            (option.key === 'delivery') && deliveryDisabled
+              ? 'cursor-not-allowed text-ink-400'
+              : orderType === option.key
+                ? 'bg-brand-500 text-white shadow-btn'
+                : 'text-ink-700 hover:bg-surface-50'
           }`}
         >
           {option.label}
@@ -160,6 +163,8 @@ export default function CheckoutPage() {
     restaurantLocation,
     deliveryZone,
     isResolvingDeliveryQuote,
+    orderingAvailability,
+    scheduleSlots,
     schedule,
     setSchedule,
     packaging,
@@ -193,7 +198,6 @@ export default function CheckoutPage() {
   const [referralStatus, setReferralStatus] = useState(''); // '', 'validating', 'valid', 'invalid'
   const [referralDiscount, setReferralDiscount] = useState(0);
 
-  const scheduleSlots = useMemo(() => getAvailableScheduleSlots(), []);
   const selectedPaymentOption = PAYMENT_OPTIONS.find((option) => option.key === paymentMethod) || PAYMENT_OPTIONS[0];
   const selectedPackagingOption = packagingOptions.find((option) => option.key === packaging.type) || packagingOptions[0];
   const serviceBranch = restaurantLocation?.label || 'Main branch';
@@ -204,6 +208,11 @@ export default function CheckoutPage() {
   const hasConfirmedDeliveryPin = Boolean(customerInfo.locationConfirmed) && hasDeliveryCoordinates;
   const canProceedFromLocation = orderType === 'pickup' || hasConfirmedDeliveryPin;
   const locationAccuracyLabel = formatAccuracyMeters(customerInfo.locationAccuracy ?? detectedLocation?.accuracy);
+  const deliveryRestricted = deliveryZone.deliveryAvailable === false;
+  const scheduleRequired = orderingAvailability.requiresScheduling;
+  const scheduleSummary = schedule.type === 'slot' && schedule.slot
+    ? formatScheduleLabel(schedule.slot)
+    : 'Pick a time';
 
   useRoutePrefetch(['/cart', '/menu', '/order', '/track']);
 
@@ -371,6 +380,11 @@ export default function CheckoutPage() {
   };
 
   const handleContinueToPayment = () => {
+    if (orderType === 'delivery' && deliveryRestricted) {
+      setErrors({ orderType: deliveryZone.restrictionMessage });
+      return;
+    }
+
     if (!canProceedFromLocation) {
       setErrors({ address: 'Confirm the exact delivery pin on the map before continuing.' });
       return;
@@ -397,6 +411,16 @@ export default function CheckoutPage() {
       nextErrors.address = 'Delivery address is required';
     } else if (orderType === 'delivery' && !hasConfirmedDeliveryPin) {
       nextErrors.address = 'Confirm the exact delivery pin on the map before placing the order';
+    }
+
+    if (orderType === 'delivery' && deliveryRestricted) {
+      nextErrors.orderType = deliveryZone.restrictionMessage;
+    }
+
+    if (scheduleRequired && schedule.type !== 'slot') {
+      nextErrors.schedule = orderingAvailability.message;
+    } else if (schedule.type === 'slot' && !schedule.slot) {
+      nextErrors.schedule = 'Pick a schedule time to continue';
     }
 
     if (!selectedPaymentOption?.enabled) {
@@ -454,9 +478,13 @@ export default function CheckoutPage() {
         packagingQuantity,
         deliveryFee: orderType === 'delivery' ? deliveryFee : 0,
         orderType: orderType === 'pickup' ? 'in-person' : 'online',
+        fulfillmentMethod: orderType,
+        scheduleType: schedule.type,
+        scheduleSlot: schedule.type === 'slot' ? schedule.slot : null,
         scheduleLabel,
         zoneName: orderType === 'delivery' ? deliveryZone.name : 'Pickup',
         addressLabel: savedAddressLabel,
+        deliveryDistanceKm: orderType === 'delivery' ? deliveryZone.distanceKm : null,
       }, accessToken);
 
       setDraftOrderId(order.id);
@@ -560,10 +588,30 @@ export default function CheckoutPage() {
           </div>
 
           <div className="text-center">
-            <OrderTypeToggle orderType={orderType} onChange={setOrderType} />
+            <OrderTypeToggle
+              orderType={orderType}
+              onChange={(nextOrderType) => {
+                setOrderType(nextOrderType);
+                if (scheduleRequired && schedule.type !== 'slot') {
+                  setSchedule({ type: 'slot', slot: schedule.slot || scheduleSlots[0]?.value || '' });
+                }
+              }}
+              deliveryDisabled={deliveryRestricted}
+            />
             <p className="mt-3 text-lg font-semibold text-ink-900">
               {orderType === 'delivery' ? 'Delivery selected' : 'Pickup selected'}
             </p>
+            {scheduleRequired && (
+              <p className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+                {orderingAvailability.message}
+              </p>
+            )}
+            {deliveryRestricted && (
+              <p className="mt-3 rounded-2xl border border-ink-200 bg-surface-50 px-4 py-3 text-sm font-medium text-ink-700">
+                {deliveryZone.restrictionMessage}
+              </p>
+            )}
+            {errors.orderType && <p className="mt-3 text-sm font-medium text-brand-600">{errors.orderType}</p>}
           </div>
 
           <div className="mt-8 flex flex-wrap items-start justify-between gap-4">
@@ -775,12 +823,22 @@ export default function CheckoutPage() {
               )}
             >
               <div className="space-y-3">
+                {scheduleRequired && (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+                    {orderingAvailability.message}
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setSchedule({ type: 'asap', slot: '' })}
+                    disabled={scheduleRequired}
                     className={`rounded-full px-5 py-2.5 text-sm font-semibold ${
-                      schedule.type === 'asap' ? 'bg-brand-500 text-white' : 'bg-surface-100 text-ink-700'
+                      scheduleRequired
+                        ? 'cursor-not-allowed bg-surface-100 text-ink-400'
+                        : schedule.type === 'asap'
+                          ? 'bg-brand-500 text-white'
+                          : 'bg-surface-100 text-ink-700'
                     }`}
                   >
                     ASAP
@@ -796,6 +854,12 @@ export default function CheckoutPage() {
                   </button>
                 </div>
 
+                <p className="text-sm text-ink-500">
+                  {schedule.type === 'slot'
+                    ? `Scheduled for ${scheduleSummary}`
+                    : 'We will start preparing your order right away.'}
+                </p>
+
                 {schedule.type === 'slot' && (
                   <select
                     value={schedule.slot}
@@ -807,6 +871,7 @@ export default function CheckoutPage() {
                     ))}
                   </select>
                 )}
+                {errors.schedule && <p className="text-sm font-medium text-brand-600">{errors.schedule}</p>}
               </div>
             </CheckoutCard>
 

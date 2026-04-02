@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCart } from '../../context/CartContext';
@@ -11,7 +11,7 @@ import LocationMapPicker from '../../components/LocationMapPicker';
 import { formatPrice } from '../../lib/menu-data';
 import { createOrder, confirmOrderPayment } from '../../lib/orders';
 import { generateReference, initiatePayment, preloadPaymentClient } from '../../lib/paystack';
-import { formatScheduleLabel, getAvailableScheduleSlots } from '../../lib/scheduling';
+import { formatScheduleLabel } from '../../lib/scheduling';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
@@ -55,6 +55,8 @@ export default function CartPage() {
     deliveryZone,
     isResolvingDeliveryQuote,
     restaurantLocation,
+    orderingAvailability,
+    scheduleSlots,
     schedule,
     setSchedule,
     packaging,
@@ -80,7 +82,6 @@ export default function CartPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [draftOrderId, setDraftOrderId] = useState(null);
-  const scheduleSlots = useMemo(() => getAvailableScheduleSlots(), []);
   const selectedPackagingOption = packagingOptions.find((option) => option.key === packaging.type) || packagingOptions[0];
 
   useRoutePrefetch(['/menu', '/order', '/track']);
@@ -96,6 +97,11 @@ export default function CartPage() {
 
   const totalDiscount = promoDiscount;
   const finalTotal = Math.max(0, subtotal + (orderType === 'delivery' ? deliveryFee : 0) + packagingCost - totalDiscount);
+  const deliveryRestricted = deliveryZone.deliveryAvailable === false;
+  const scheduleRequired = orderingAvailability.requiresScheduling;
+  const scheduleSummary = schedule.type === 'slot' && schedule.slot
+    ? formatScheduleLabel(schedule.slot)
+    : 'Pick a time';
 
   const handleApplyPromo = async () => {
     if (!promoCode.trim()) return;
@@ -125,6 +131,10 @@ export default function CartPage() {
     if (!contactPhone.trim()) next.phone = 'Required';
     else if (!GHANA_PHONE_REGEX.test(contactPhone.replace(/\s/g, ''))) next.phone = 'Enter a valid Ghana number (e.g. 0241234567)';
     if (orderType === 'delivery' && !customerInfo.address.trim()) next.address = 'Add a delivery address';
+    else if (orderType === 'delivery' && (!customerInfo.latitude || !customerInfo.longitude)) next.address = 'Select your delivery location so we can confirm coverage';
+    if (orderType === 'delivery' && deliveryRestricted) next.orderType = deliveryZone.restrictionMessage;
+    if (scheduleRequired && schedule.type !== 'slot') next.schedule = orderingAvailability.message;
+    else if (schedule.type === 'slot' && !schedule.slot) next.schedule = 'Pick a schedule time to continue';
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -158,8 +168,12 @@ export default function CartPage() {
         packagingQuantity,
         deliveryFee: orderType === 'delivery' ? deliveryFee : 0,
         orderType: orderType === 'pickup' ? 'in-person' : 'online',
+        fulfillmentMethod: orderType,
+        scheduleType: schedule.type,
+        scheduleSlot: schedule.type === 'slot' ? schedule.slot : null,
         scheduleLabel,
         zoneName: orderType === 'delivery' ? deliveryZone.name : 'Pickup',
+        deliveryDistanceKm: orderType === 'delivery' ? deliveryZone.distanceKm : null,
       }, accessToken);
 
       setDraftOrderId(order.id);
@@ -285,7 +299,13 @@ export default function CartPage() {
               {
                 key: 'delivery',
                 label: 'Delivery',
-                sub: isResolvingDeliveryQuote ? 'Calculating fee...' : deliveryZone.source === 'pending' ? 'Fee calculated after address' : `${formatPrice(deliveryFee)} · ${deliveryZone.eta || '45–60 min'}`,
+                sub: deliveryRestricted
+                  ? deliveryZone.restrictionMessage
+                  : isResolvingDeliveryQuote
+                    ? 'Calculating fee...'
+                    : deliveryZone.source === 'pending'
+                      ? 'Fee calculated after address'
+                      : `${formatPrice(deliveryFee)} · ${deliveryZone.eta || '45–60 min'}`,
                 icon: (
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 00-10.026 0 1.106 1.106 0 00-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
@@ -305,7 +325,7 @@ export default function CartPage() {
               {
                 key: 'schedule',
                 label: 'Schedule',
-                sub: schedule.type === 'slot' && schedule.slot ? formatScheduleLabel(schedule.slot) : 'Pick a time',
+                sub: scheduleRequired ? `Required now · ${scheduleSummary}` : scheduleSummary,
                 icon: (
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
@@ -313,27 +333,36 @@ export default function CartPage() {
                 ),
               },
             ].map((opt) => {
-              const isActive = orderType === opt.key || (opt.key === 'schedule' && orderType === 'schedule');
+              const isActive = opt.key === 'schedule' ? schedule.type === 'slot' : orderType === opt.key;
+              const isDisabled = opt.key === 'delivery' && deliveryRestricted;
               return (
                 <button
                   key={opt.key}
                   type="button"
+                  disabled={isDisabled}
                   onClick={() => {
+                    if (isDisabled) return;
+
                     if (opt.key === 'schedule') {
-                      setOrderType('delivery');
-                      setSchedule({ type: 'slot', slot: scheduleSlots[0]?.value || '' });
+                      setSchedule({ type: 'slot', slot: schedule.slot || scheduleSlots[0]?.value || '' });
                     } else {
                       setOrderType(opt.key);
-                      if (opt.key !== 'schedule') setSchedule({ type: 'asap', slot: '' });
+                      if (scheduleRequired && schedule.type !== 'slot') {
+                        setSchedule({ type: 'slot', slot: schedule.slot || scheduleSlots[0]?.value || '' });
+                      }
                     }
                   }}
                   className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-colors text-left ${
-                    isActive ? 'border-brand-500 bg-brand-50' : 'border-ink-100 bg-white hover:border-ink-200'
+                    isDisabled
+                      ? 'cursor-not-allowed border-ink-100 bg-surface-50 text-ink-400 opacity-70'
+                      : isActive
+                        ? 'border-brand-500 bg-brand-50'
+                        : 'border-ink-100 bg-white hover:border-ink-200'
                   }`}
                 >
-                  <span className={`flex-shrink-0 ${isActive ? 'text-brand-500' : 'text-ink-400'}`}>{opt.icon}</span>
+                  <span className={`flex-shrink-0 ${isDisabled ? 'text-ink-300' : isActive ? 'text-brand-500' : 'text-ink-400'}`}>{opt.icon}</span>
                   <span className="flex-1 min-w-0">
-                    <span className={`block text-sm font-semibold ${isActive ? 'text-brand-700' : 'text-ink-900'}`}>{opt.label}</span>
+                    <span className={`block text-sm font-semibold ${isDisabled ? 'text-ink-500' : isActive ? 'text-brand-700' : 'text-ink-900'}`}>{opt.label}</span>
                     <span className="block text-xs text-ink-500 mt-0.5">{opt.sub}</span>
                   </span>
                   {isActive && (
@@ -347,18 +376,35 @@ export default function CartPage() {
               );
             })}
 
+            {scheduleRequired && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-800">
+                {orderingAvailability.message}
+              </div>
+            )}
+
+            {deliveryRestricted && (
+              <div className="rounded-xl border border-ink-200 bg-surface-50 px-3 py-2.5 text-xs font-medium text-ink-700">
+                {deliveryZone.restrictionMessage}
+              </div>
+            )}
+
             {/* Schedule slot picker */}
             {schedule.type === 'slot' && (
-              <select
-                value={schedule.slot}
-                onChange={(e) => setSchedule({ type: 'slot', slot: e.target.value })}
-                className="w-full mt-1 rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-400"
-              >
-                {scheduleSlots.map((s) => (
-                  <option key={s.value} value={s.value}>{s.label}</option>
-                ))}
-              </select>
+              <>
+                <select
+                  value={schedule.slot}
+                  onChange={(e) => setSchedule({ type: 'slot', slot: e.target.value })}
+                  className="w-full mt-1 rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                >
+                  {scheduleSlots.map((s) => (
+                    <option key={s.value} value={s.value}>{s.label}</option>
+                  ))}
+                </select>
+              </>
             )}
+
+            {errors.schedule && <p className="text-xs text-red-500 font-medium">{errors.schedule}</p>}
+            {errors.orderType && <p className="text-xs text-red-500 font-medium">{errors.orderType}</p>}
           </div>
         </SectionCard>
 

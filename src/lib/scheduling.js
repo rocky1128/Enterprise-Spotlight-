@@ -1,5 +1,6 @@
-const OPEN_HOUR = 10;
-const CLOSE_HOUR = 17;
+export const OPEN_HOUR = 10;
+export const CLOSE_HOUR = 17;
+export const BUSINESS_HOURS_LABEL = '10:00 AM - 5:00 PM';
 const SLOT_INTERVAL_MINUTES = 30;
 const MIN_LEAD_MINUTES = 45;
 
@@ -23,8 +24,60 @@ function setOpeningTime(date) {
   return next;
 }
 
-function isOpenDay(date) {
+export function isOpenDay(date) {
   return date.getDay() !== 0;
+}
+
+export function isRestaurantOpenNow(date = new Date()) {
+  if (!isOpenDay(date)) {
+    return false;
+  }
+
+  const hour = date.getHours();
+  return hour >= OPEN_HOUR && hour < CLOSE_HOUR;
+}
+
+export function getOrderingAvailability(now = new Date()) {
+  const openDay = isOpenDay(now);
+  const openNow = isRestaurantOpenNow(now);
+
+  if (openNow) {
+    return {
+      isOpenDay: true,
+      isOpenNow: true,
+      requiresScheduling: false,
+      reason: null,
+      message: `ASAP ordering is available Monday to Saturday, ${BUSINESS_HOURS_LABEL}.`,
+    };
+  }
+
+  if (!openDay) {
+    return {
+      isOpenDay: false,
+      isOpenNow: false,
+      requiresScheduling: true,
+      reason: 'closed_day',
+      message: `Komis is closed on Sundays. Please schedule your order for Monday to Saturday, ${BUSINESS_HOURS_LABEL}.`,
+    };
+  }
+
+  if (now.getHours() < OPEN_HOUR) {
+    return {
+      isOpenDay: true,
+      isOpenNow: false,
+      requiresScheduling: true,
+      reason: 'before_open',
+      message: `Komis opens at 10:00 AM. Please schedule your order for later today or another available day.`,
+    };
+  }
+
+  return {
+    isOpenDay: true,
+    isOpenNow: false,
+    requiresScheduling: true,
+    reason: 'after_close',
+    message: `Komis closes at 5:00 PM. Please schedule your order for another available slot.`,
+  };
 }
 
 export function formatScheduleLabel(value) {

@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+import { MAX_DELIVERY_DISTANCE_KM, calculateDistanceKm } from '../../../lib/delivery';
+import { getRestaurantLocation } from '../../../lib/geocoding';
 import { normalizeOrder } from '../../../lib/order-status';
+import { getOrderingAvailability } from '../../../lib/scheduling';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,6 +80,53 @@ function buildOrderPayload(body) {
   };
 }
 
+async function validateOrderingRules(body) {
+  const fulfillmentMethod = body.fulfillmentMethod || (body.orderType === 'in-person' ? 'pickup' : 'delivery');
+  const scheduleType = body.scheduleType || (body.scheduleLabel === 'ASAP' ? 'asap' : 'slot');
+  const orderingAvailability = getOrderingAvailability();
+
+  if (orderingAvailability.requiresScheduling && scheduleType !== 'slot') {
+    return orderingAvailability.message;
+  }
+
+  if (scheduleType === 'slot' && !body.scheduleSlot && !body.scheduleLabel) {
+    return 'Pick a schedule time before placing your order.';
+  }
+
+  if (fulfillmentMethod !== 'delivery') {
+    return null;
+  }
+
+  const customerLocation = body.customerLocation;
+  const customerLatitude = Number(customerLocation?.latitude);
+  const customerLongitude = Number(customerLocation?.longitude);
+
+  if (!Number.isFinite(customerLatitude) || !Number.isFinite(customerLongitude)) {
+    return 'Select your delivery location so we can confirm coverage.';
+  }
+
+  const explicitDistance = Number(body.deliveryDistanceKm);
+  let deliveryDistanceKm = Number.isFinite(explicitDistance) ? explicitDistance : null;
+
+  if (deliveryDistanceKm === null) {
+    const restaurantLocation = await getRestaurantLocation();
+    const straightLineKm = calculateDistanceKm(restaurantLocation, {
+      latitude: customerLatitude,
+      longitude: customerLongitude,
+    });
+
+    if (straightLineKm !== null) {
+      deliveryDistanceKm = straightLineKm * 1.3;
+    }
+  }
+
+  if (Number.isFinite(deliveryDistanceKm) && deliveryDistanceKm > MAX_DELIVERY_DISTANCE_KM) {
+    return `Delivery is only available within ${MAX_DELIVERY_DISTANCE_KM} km of the restaurant. Please choose pickup instead.`;
+  }
+
+  return null;
+}
+
 export async function GET(request) {
   const { accessToken, user } = await getAuthenticatedUser(request);
 
@@ -125,6 +175,12 @@ export async function POST(request) {
   // Guest orders require name and phone at minimum
   if (isGuest && (!body.customerName?.trim() || !body.customerPhone?.trim())) {
     return NextResponse.json({ message: 'Name and phone are required for guest orders' }, { status: 400 });
+  }
+
+  const validationMessage = await validateOrderingRules(body);
+
+  if (validationMessage) {
+    return NextResponse.json({ message: validationMessage }, { status: 400 });
   }
 
   // Use authenticated client if we have a token, otherwise use anon key (requires permissive RLS)

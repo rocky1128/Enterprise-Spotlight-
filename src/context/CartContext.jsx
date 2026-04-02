@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useCallback, useEffect } from 'rea
 import { useAuth } from './AuthContext';
 import { detectDeliveryZone, getDeliveryQuote } from '../lib/delivery';
 import { getRestaurantLocation } from '../lib/geocoding';
+import { getAvailableScheduleSlots, getOrderingAvailability } from '../lib/scheduling';
 
 const CartContext = createContext();
 
@@ -499,6 +500,9 @@ export function CartProvider({ children }) {
   const customerLocation = customerInfo.latitude && customerInfo.longitude
     ? { latitude: customerInfo.latitude, longitude: customerInfo.longitude }
     : null;
+  const orderingAvailability = getOrderingAvailability();
+  const scheduleSlots = getAvailableScheduleSlots();
+  const defaultScheduleSlot = scheduleSlots[0]?.value || '';
   const baseDeliveryQuote = getDeliveryQuote({
     orderType,
     address: customerInfo.address,
@@ -513,6 +517,9 @@ export function CartProvider({ children }) {
     distanceKm: deliveryQuote.distanceKm,
     confidence: deliveryQuote.confidence,
     method: deliveryQuote.method,
+    deliveryAvailable: deliveryQuote.deliveryAvailable,
+    restrictionReason: deliveryQuote.restrictionReason,
+    restrictionMessage: deliveryQuote.restrictionMessage,
   };
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -521,6 +528,25 @@ export function CartProvider({ children }) {
   const packagingQuantity = 1;
   const packagingCost = packagingOption.unitPrice;
   const total = subtotal + deliveryFee + packagingCost;
+
+  useEffect(() => {
+    if (!hydrated || !defaultScheduleSlot) return;
+
+    if (orderingAvailability.requiresScheduling && (schedule.type !== 'slot' || !schedule.slot)) {
+      setSchedule({ type: 'slot', slot: schedule.slot || defaultScheduleSlot });
+      return;
+    }
+
+    if (schedule.type === 'slot' && !schedule.slot) {
+      setSchedule((currentSchedule) => ({ ...currentSchedule, slot: defaultScheduleSlot }));
+    }
+  }, [defaultScheduleSlot, hydrated, orderingAvailability.requiresScheduling, schedule.slot, schedule.type]);
+
+  useEffect(() => {
+    if (orderType === 'delivery' && deliveryQuote.deliveryAvailable === false) {
+      setOrderType('pickup');
+    }
+  }, [deliveryQuote.deliveryAvailable, orderType]);
 
   return (
     <CartContext.Provider value={{
@@ -554,6 +580,8 @@ export function CartProvider({ children }) {
       useDetectedLocationAsAddress,
       clearDetectedLocation,
       deliveryZone,
+      orderingAvailability,
+      scheduleSlots,
       schedule,
       setSchedule,
       packaging,

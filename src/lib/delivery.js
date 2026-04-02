@@ -46,8 +46,10 @@ export const DELIVERY_DISTANCE_BANDS = [
   { maxKm: 9, fee: 25, eta: '35-50 min' },
   { maxKm: 12, fee: 30, eta: '40-55 min' },
   { maxKm: 18, fee: 35, eta: '45-60 min' },
-  { maxKm: Number.POSITIVE_INFINITY, fee: 40, eta: '50-70 min' },
+  { maxKm: 20, fee: 40, eta: '50-70 min' },
 ];
+
+export const MAX_DELIVERY_DISTANCE_KM = 20;
 
 const DEFAULT_ZONE = DELIVERY_ZONES[DELIVERY_ZONES.length - 1];
 
@@ -111,6 +113,9 @@ function createPickupQuote() {
     source: 'pickup',
     method: 'pickup',
     confidence: 'confirmed',
+    deliveryAvailable: true,
+    restrictionReason: null,
+    restrictionMessage: '',
   };
 }
 
@@ -124,6 +129,29 @@ function createPendingDeliveryQuote() {
     source: 'pending',
     method: 'pending',
     confidence: 'pending',
+    deliveryAvailable: null,
+    restrictionReason: null,
+    restrictionMessage: '',
+  };
+}
+
+function createOutOfRangeQuote(distanceKm, options = {}) {
+  const durationMinutes = Number(options.durationMinutes);
+  const method = options.method || 'straight_line';
+  const isRouteQuote = method === 'route';
+
+  return {
+    fee: 0,
+    eta: '',
+    label: isRouteQuote ? `${distanceKm.toFixed(1)} km route` : `${distanceKm.toFixed(1)} km away`,
+    distanceKm,
+    durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : null,
+    source: isRouteQuote ? 'route' : 'distance',
+    method,
+    confidence: isRouteQuote ? 'confirmed' : 'estimate',
+    deliveryAvailable: false,
+    restrictionReason: 'distance_limit',
+    restrictionMessage: `Delivery is only available within ${MAX_DELIVERY_DISTANCE_KM} km of the restaurant. Please choose pickup instead.`,
   };
 }
 
@@ -144,6 +172,10 @@ function buildEtaWindow(durationMinutes, fallbackEta) {
 }
 
 export function buildDeliveryQuoteFromDistance(distanceKm, options = {}) {
+  if (distanceKm > MAX_DELIVERY_DISTANCE_KM) {
+    return createOutOfRangeQuote(distanceKm, options);
+  }
+
   const band = getDeliveryBand(distanceKm);
   const durationMinutes = Number(options.durationMinutes);
   const method = options.method || 'straight_line';
@@ -167,6 +199,9 @@ export function buildDeliveryQuoteFromDistance(distanceKm, options = {}) {
     source: isRouteQuote ? 'route' : 'distance',
     method,
     confidence: isRouteQuote ? 'confirmed' : 'estimate',
+    deliveryAvailable: true,
+    restrictionReason: null,
+    restrictionMessage: '',
   };
 }
 
@@ -188,6 +223,9 @@ export function getFallbackDeliveryQuote(address = '') {
     source: 'zone',
     method: 'keyword',
     confidence: 'estimate',
+    deliveryAvailable: null,
+    restrictionReason: null,
+    restrictionMessage: '',
   };
 }
 
