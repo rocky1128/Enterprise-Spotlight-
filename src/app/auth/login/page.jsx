@@ -12,16 +12,23 @@ export default function LoginPage() {
   const { signIn } = useAuth();
   const [form, setForm] = useState({ identifier: '', password: '' });
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const resetHref = form.identifier.trim()
+    ? `/auth/reset-password?identifier=${encodeURIComponent(form.identifier.trim())}`
+    : '/auth/reset-password';
 
   useEffect(() => {
     router.prefetch('/menu');
     router.prefetch('/auth/signup');
+    router.prefetch('/auth/reset-password');
   }, [router]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setErrorCode('');
 
     const identifierError = getAuthIdentifierError(form.identifier);
     if (identifierError) {
@@ -44,6 +51,7 @@ export default function LoginPage() {
       router.push('/menu');
     } catch (err) {
       setError(err.message || 'We could not log you in.');
+      setErrorCode(err.code || '');
     } finally {
       setLoading(false);
     }
@@ -90,7 +98,19 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <div className="alert-error mt-6">{error}</div>
+                <div className="alert-error mt-6">
+                  <p>{error}</p>
+                  {errorCode === 'password_setup_required' && (
+                    <div className="mt-3">
+                      <Link href={resetHref} className="inline-flex items-center gap-2 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-800">
+                        Set your password now
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12l-7.5 7.5M3 12h17.25" />
+                        </svg>
+                      </Link>
+                    </div>
+                  )}
+                </div>
               )}
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -111,9 +131,14 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
-                    Password
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between gap-3">
+                    <label className="block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                      Password
+                    </label>
+                    <Link href={resetHref} className="text-xs font-semibold text-brand-600 transition-colors hover:text-brand-700">
+                      Need help with password?
+                    </Link>
+                  </div>
                   <input
                     type="password"
                     value={form.password}

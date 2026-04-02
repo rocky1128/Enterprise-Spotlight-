@@ -38,7 +38,10 @@ export async function POST(request) {
 
   if (!data.password_hash) {
     return NextResponse.json(
-      { message: 'This account needs a password reset before you can log in.' },
+      {
+        code: 'password_setup_required',
+        message: 'This account needs a password reset before you can log in.',
+      },
       { status: 403 },
     );
   }

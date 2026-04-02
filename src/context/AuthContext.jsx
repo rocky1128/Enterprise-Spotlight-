@@ -18,6 +18,18 @@ export function AuthProvider({ children }) {
     setProfile(nextProfile);
   }, []);
 
+  const readAuthResponse = useCallback(async (response, fallbackMessage) => {
+    const data = await response.json();
+
+    if (!response.ok) {
+      const error = new Error(data.message || fallbackMessage);
+      error.code = data.code || '';
+      throw error;
+    }
+
+    return data;
+  }, []);
+
   const persistSession = useCallback((nextSession, nextProfile = null) => {
     if (typeof window !== 'undefined') {
       if (nextSession) {
@@ -125,12 +137,7 @@ export function AuthProvider({ children }) {
         password,
       }),
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || 'Could not create your account.');
-    }
+    const data = await readAuthResponse(response, 'Could not create your account.');
 
     const nextSession = {
       access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
@@ -152,12 +159,31 @@ export function AuthProvider({ children }) {
         password,
       }),
     });
+    const data = await readAuthResponse(response, 'Could not log you in.');
 
-    const data = await response.json();
+    const nextSession = {
+      access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
+      user: data.user,
+    };
 
-    if (!response.ok) {
-      throw new Error(data.message || 'Could not log you in.');
-    }
+    persistSession(nextSession, data.profile ?? null);
+    return data;
+  };
+
+  const setPassword = async ({ identifier, fullName, password }) => {
+    const response = await fetch('/api/auth/reset-password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        identifier,
+        fullName,
+        password,
+      }),
+    });
+
+    const data = await readAuthResponse(response, 'Could not set your password.');
 
     const nextSession = {
       access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
@@ -205,6 +231,7 @@ export function AuthProvider({ children }) {
       loading,
       signUp,
       signIn,
+      setPassword,
       signOut,
       updateProfile,
       refreshProfile: () => fetchProfile(session?.access_token),
