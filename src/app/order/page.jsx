@@ -53,6 +53,21 @@ function StatusSplash({ progress }) {
     );
   }
 
+  if (progress.state === 'rider_assigned') {
+    return (
+      <div className="bg-[#fff7ed] rounded-2xl p-6 text-center mb-5 border border-amber-200/70">
+        <div className="w-14 h-14 bg-gradient-to-br from-amber-400 to-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-3">
+          <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 9.75a3.375 3.375 0 116.75 0c0 1.294-.421 2.49-1.134 3.458L12 16.5l-2.241-3.292A5.959 5.959 0 018.625 9.75z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 10.5h.008v.008H12V10.5z" />
+          </svg>
+        </div>
+        <h1 className="text-xl font-bold text-ink-900 tracking-tight">Rider assigned to your order</h1>
+        <p className="text-base text-ink-500 mt-1.5">A rider has been assigned and will accept the trip shortly.</p>
+      </div>
+    );
+  }
+
   if (progress.state === 'rider_accepted') {
     return (
       <div className="bg-[#fff7ed] rounded-2xl p-6 text-center mb-5 border border-amber-200/70">
@@ -136,8 +151,10 @@ function LiveTrackingCard({ tracking }) {
     ? 'Rider is on the way'
     : assignStatus === 'arrived_at_restaurant'
       ? 'Rider has arrived at Komis'
-      : (assignStatus === 'accepted' || assignStatus === 'assigned')
+      : assignStatus === 'accepted'
         ? 'Rider has accepted your order'
+        : assignStatus === 'assigned'
+          ? 'Rider assigned to your order'
         : 'Waiting for rider update';
 
   return (
@@ -233,12 +250,13 @@ function OrderContent() {
     };
 
     fetchOrder(true);
-    const interval = setInterval(fetchOrder, 5000);
+    const interval = setInterval(fetchOrder, 2500);
     window.addEventListener('focus', handleFocusRefresh);
     document.addEventListener('visibilitychange', handleVisibilityRefresh);
 
     let ordersChannel = null;
     let assignmentsChannel = null;
+    let presenceChannel = null;
     try {
       ordersChannel = supabase
         .channel(`order-${orderId}`)
@@ -271,6 +289,22 @@ function OrderContent() {
           },
         )
         .subscribe();
+
+      presenceChannel = supabase
+        .channel(`order-presence-${orderId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'rider_presence',
+            filter: `current_order_id=eq.${orderId}`,
+          },
+          () => {
+            refreshTracking();
+          },
+        )
+        .subscribe();
     } catch {
       // Real-time is optional.
     }
@@ -284,6 +318,9 @@ function OrderContent() {
       }
       if (assignmentsChannel) {
         supabase.removeChannel(assignmentsChannel);
+      }
+      if (presenceChannel) {
+        supabase.removeChannel(presenceChannel);
       }
     };
   }, [orderId, accessToken, guestPhone]);
@@ -396,7 +433,9 @@ function OrderContent() {
                   ? 'Rider is on the way'
                   : tracking.assignment?.status === 'arrived_at_restaurant'
                     ? 'Rider has arrived at Komis'
-                    : 'Rider accepted your order'}
+                    : tracking.assignment?.status === 'accepted'
+                      ? 'Rider accepted your order'
+                      : 'Rider assigned to your order'}
               </p>
               {tracking.rider?.name && (
                 <p className="text-sm text-ink-500 mt-0.5">{tracking.rider.name}</p>

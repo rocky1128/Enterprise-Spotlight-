@@ -5,14 +5,14 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../../context/AuthContext';
+import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/auth-identity';
 
 export default function LoginPage() {
   const router = useRouter();
   const { signIn } = useAuth();
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState({ identifier: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     router.prefetch('/menu');
@@ -22,15 +22,20 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    const identifierError = getAuthIdentifierError(form.identifier);
+    if (identifierError) {
+      setError(identifierError);
+      return;
+    }
+
     setLoading(true);
 
     try {
-      await signIn({ email: form.email, password: form.password });
+      await signIn({ identifier: normalizeAuthIdentifier(form.identifier) });
       router.push('/menu');
     } catch (err) {
-      setError(err.message === 'Invalid login credentials'
-        ? 'Wrong email or password. Please try again.'
-        : err.message || 'Something went wrong');
+      setError(err.message || 'We could not log you in.');
     } finally {
       setLoading(false);
     }
@@ -66,7 +71,7 @@ export default function LoginPage() {
 
             <h1 className="mt-10 text-3xl font-bold tracking-tight">Ready for your kenkey?</h1>
             <p className="mt-3 max-w-xs text-sm leading-6 text-white/70">
-              Sign in to pick up where you left off.
+              Log in with the same email or phone number you used when creating your account.
             </p>
           </div>
 
@@ -82,44 +87,24 @@ export default function LoginPage() {
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Email</label>
+                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                    Email or phone number
+                  </label>
                   <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
-                    placeholder="your@email.com"
+                    type="text"
+                    value={form.identifier}
+                    onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
+                    placeholder="your@email.com or 0241234567"
                     required
                     autoFocus
                     className="input-field"
-                    autoComplete="email"
+                    autoComplete="username"
                   />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Password</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={form.password}
-                      onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
-                      placeholder="Enter password"
-                      required
-                      className="input-field pr-12"
-                      autoComplete="current-password"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((current) => !current)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-ink-500 transition-colors hover:text-ink-800"
-                    >
-                      {showPassword ? 'Hide' : 'Show'}
-                    </button>
                   </div>
-                </div>
 
                 <button
                   type="submit"
-                  disabled={loading || !form.email || !form.password}
+                  disabled={loading || !form.identifier}
                   className="!mt-6 w-full rounded-2xl bg-[#D93025] px-6 py-3 text-base font-semibold text-white shadow-[0_12px_30px_rgba(217,48,37,0.22)] transition-all duration-150 hover:bg-[#b6251c] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D93025]/35 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#f2b8b4] disabled:text-white/85 disabled:shadow-none disabled:active:scale-100"
                 >
                   {loading ? 'Logging in...' : 'Log in'}

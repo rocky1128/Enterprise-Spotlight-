@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { extractCustomerIdFromSessionToken } from './customer-session';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -11,7 +12,7 @@ function buildOptions(accessToken) {
     },
   };
 
-  if (accessToken) {
+  if (accessToken && !extractCustomerIdFromSessionToken(accessToken)) {
     options.global = {
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -45,15 +46,39 @@ export async function getAuthenticatedUser(request) {
   const accessToken = getAccessTokenFromRequest(request);
 
   if (!accessToken) {
-    return { accessToken: null, user: null };
+    return { accessToken: null, user: null, customer: null };
   }
 
   const supabase = createServerSupabaseClient();
+  const customerId = extractCustomerIdFromSessionToken(accessToken);
+
+  if (customerId) {
+    const { data: customer, error } = await supabase
+      .from('customers')
+      .select('*')
+      .eq('id', customerId)
+      .maybeSingle();
+
+    if (error || !customer) {
+      return { accessToken: null, user: null, customer: null };
+    }
+
+    return {
+      accessToken,
+      user: {
+        id: customer.id,
+        email: customer.email || null,
+        phone: customer.phone || null,
+      },
+      customer,
+    };
+  }
+
   const { data, error } = await supabase.auth.getUser(accessToken);
 
   if (error) {
-    return { accessToken: null, user: null };
+    return { accessToken: null, user: null, customer: null };
   }
 
-  return { accessToken, user: data.user ?? null };
+  return { accessToken, user: data.user ?? null, customer: null };
 }

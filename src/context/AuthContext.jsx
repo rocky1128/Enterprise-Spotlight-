@@ -1,15 +1,34 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
+import { buildCustomerSessionToken } from '../lib/customer-session';
 
 const AuthContext = createContext();
+const CUSTOMER_SESSION_STORAGE_KEY = 'komis_customer_session';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const applySession = useCallback((nextSession, nextProfile = null) => {
+    setSession(nextSession);
+    setUser(nextSession?.user ?? null);
+    setProfile(nextProfile);
+  }, []);
+
+  const persistSession = useCallback((nextSession, nextProfile = null) => {
+    if (typeof window !== 'undefined') {
+      if (nextSession) {
+        window.localStorage.setItem(CUSTOMER_SESSION_STORAGE_KEY, JSON.stringify(nextSession));
+      } else {
+        window.localStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY);
+      }
+    }
+
+    applySession(nextSession, nextProfile);
+  }, []);
 
   const fetchProfile = useCallback(async (accessToken) => {
     if (!accessToken) {
@@ -34,68 +53,121 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
-      setSession(currentSession ?? null);
-      setUser(currentSession?.user ?? null);
+    let isMounted = true;
 
-      if (currentSession?.access_token) {
-        fetchProfile(currentSession.access_token);
-      } else {
-        setProfile(null);
+    const restoreSession = async () => {
+      try {
+        const storedValue = window.localStorage.getItem(CUSTOMER_SESSION_STORAGE_KEY);
+
+        if (!storedValue) {
+          if (isMounted) {
+            applySession(null, null);
+          }
+          return;
+        }
+
+        const storedSession = JSON.parse(storedValue);
+        const accessToken = storedSession?.access_token || storedSession?.accessToken || '';
+
+        if (!accessToken) {
+          window.localStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY);
+          if (isMounted) {
+            applySession(null, null);
+          }
+          return;
+        }
+
+        const nextProfile = await fetchProfile(accessToken);
+
+        if (!nextProfile) {
+          window.localStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY);
+          if (isMounted) {
+            applySession(null, null);
+          }
+          return;
+        }
+
+        const nextSession = {
+          access_token: accessToken,
+          user: {
+            id: nextProfile.id,
+            email: nextProfile.email || null,
+            phone: nextProfile.phone || null,
+          },
+        };
+
+        if (isMounted) {
+          applySession(nextSession, nextProfile);
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
       }
+    };
 
-      setLoading(false);
-    });
+    restoreSession();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession ?? null);
-      setUser(nextSession?.user ?? null);
+    return () => {
+      isMounted = false;
+    };
+  }, [applySession, fetchProfile]);
 
-      if (nextSession?.access_token) {
-        fetchProfile(nextSession.access_token);
-      } else {
-        setProfile(null);
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [fetchProfile]);
-
-  const signUp = async ({ email, password, fullName, phone }) => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName, phone },
+  const signUp = async ({ identifier, fullName }) => {
+    const response = await fetch('/api/auth/signup', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
       },
+      body: JSON.stringify({
+        identifier,
+        fullName,
+      }),
     });
 
-    if (error) throw error;
+    const data = await response.json();
 
-    if (data.user) {
-      await supabase.from('customers').upsert({
-        id: data.user.id,
-        email,
-        full_name: fullName,
-        phone,
-        created_at: new Date().toISOString(),
-      }, { onConflict: 'id' });
+    if (!response.ok) {
+      throw new Error(data.message || 'Could not create your account.');
     }
 
+    const nextSession = {
+      access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
+      user: data.user,
+    };
+
+    persistSession(nextSession, data.profile ?? null);
     return data;
   };
 
-  const signIn = async ({ email, password }) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+  const signIn = async ({ identifier }) => {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        identifier,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Could not log you in.');
+    }
+
+    const nextSession = {
+      access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
+      user: data.user,
+    };
+
+    persistSession(nextSession, data.profile ?? null);
     return data;
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
-    setSession(null);
-    setUser(null);
-    setProfile(null);
+    persistSession(null, null);
   };
 
   const updateProfile = async (updates) => {

@@ -5,14 +5,14 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../../context/AuthContext';
+import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/auth-identity';
 
 export default function SignupPage() {
   const router = useRouter();
   const { signUp } = useAuth();
-  const [form, setForm] = useState({ fullName: '', phone: '', email: '', password: '' });
+  const [form, setForm] = useState({ fullName: '', identifier: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     router.prefetch('/menu');
@@ -24,18 +24,14 @@ export default function SignupPage() {
     setError('');
 
     if (!form.fullName.trim()) return setError('Full name is required');
-    if (!/^0[235]\d{8}$/.test(form.phone.replace(/\s/g, ''))) {
-      return setError('Enter a valid Ghana phone number (e.g. 0241234567)');
-    }
-    if (form.password.length < 6) return setError('Password must be at least 6 characters');
+    const identifierError = getAuthIdentifierError(form.identifier);
+    if (identifierError) return setError(identifierError);
 
     setLoading(true);
     try {
       await signUp({
-        email: form.email,
-        password: form.password,
+        identifier: normalizeAuthIdentifier(form.identifier),
         fullName: form.fullName.trim(),
-        phone: form.phone.replace(/\s/g, ''),
       });
       router.push('/menu');
     } catch (err) {
@@ -76,7 +72,7 @@ export default function SignupPage() {
 
             <h1 className="mt-10 text-3xl font-bold tracking-tight">Create your account</h1>
             <p className="mt-3 max-w-xs text-sm leading-6 text-white/70">
-              Save your details now so checkout, delivery updates, and repeat orders feel effortless later.
+              Save your details with your email or phone number so checkout feels faster next time.
             </p>
 
             <div className="mt-8 space-y-4">
@@ -123,56 +119,23 @@ export default function SignupPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Phone number</label>
+                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                    Email or phone number
+                  </label>
                   <input
-                    type="tel"
-                    value={form.phone}
-                    onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
-                    placeholder="024 123 4567"
-                    required
-                    inputMode="tel"
-                    className="input-field"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Email</label>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
-                    placeholder="your@email.com"
+                    type="text"
+                    value={form.identifier}
+                    onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
+                    placeholder="your@email.com or 0241234567"
                     required
                     className="input-field"
-                    autoComplete="email"
+                    autoComplete="username"
                   />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Password</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={form.password}
-                      onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
-                      placeholder="Min. 6 characters"
-                      required
-                      className="input-field pr-12"
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((current) => !current)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-ink-500 transition-colors hover:text-ink-800"
-                    >
-                      {showPassword ? 'Hide' : 'Show'}
-                    </button>
                   </div>
-                </div>
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !form.fullName || !form.identifier}
                   className="btn-green w-full !mt-6"
                 >
                   {loading ? 'Creating account...' : 'Create account'}
