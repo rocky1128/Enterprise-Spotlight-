@@ -348,6 +348,20 @@ function StatusSplash({ progress }) {
     );
   }
 
+  if (progress.state === 'rider_at_restaurant') {
+    return (
+      <div className="bg-[#eff6ff] rounded-2xl p-6 text-center mb-5 border border-blue-200/70">
+        <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-sky-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
+          <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A2.993 2.993 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72m-13.5 8.65h3.75a.75.75 0 00.75-.75V13.5a.75.75 0 00-.75-.75H6.75a.75.75 0 00-.75.75v3.75c0 .415.336.75.75.75z" />
+          </svg>
+        </div>
+        <h1 className="text-xl font-bold text-ink-900 tracking-tight">Rider is at Komis</h1>
+        <p className="text-base text-ink-500 mt-1.5">Your rider has arrived at the restaurant and is collecting your order.</p>
+      </div>
+    );
+  }
+
   if (progress.state === 'on_the_way') {
     return (
       <div className="bg-[#eff6ff] rounded-2xl p-6 text-center mb-5 border border-blue-200/70">
@@ -397,11 +411,14 @@ function LiveTrackingCard({ tracking }) {
   if (!tracking?.assignment && !tracking?.rider) return null;
 
   const mapUrl = buildLocationLink(tracking.liveLocation);
-  const riderStatus = tracking.assignment?.status === 'picked_up' || tracking.order?.status === 'dispatched'
+  const assignStatus = tracking.assignment?.status;
+  const riderStatus = (assignStatus === 'picked_up' || tracking.order?.status === 'dispatched')
     ? 'Rider is on the way'
-    : tracking.assignment?.status === 'accepted'
-      ? 'Rider has accepted your order'
-      : 'Waiting for rider update';
+    : assignStatus === 'arrived_at_restaurant'
+      ? 'Rider has arrived at Komis'
+      : (assignStatus === 'accepted' || assignStatus === 'assigned')
+        ? 'Rider has accepted your order'
+        : 'Waiting for rider update';
 
   return (
     <div className="card p-4 mb-3">
