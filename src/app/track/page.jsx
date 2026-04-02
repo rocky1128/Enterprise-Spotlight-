@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { getOrderById, getMyOrders, getOrderTracking } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getCustomerOrderProgress } from '../../lib/order-status';
@@ -24,7 +25,31 @@ function buildLiveMapUrl(liveLocation) {
   return `https://www.google.com/maps/search/?api=1&query=${liveLocation.latitude},${liveLocation.longitude}`;
 }
 
+function formatOrderItemSummary(items) {
+  if (Array.isArray(items) && items.length > 0) {
+    return items.map((item) => `${item.quantity}x ${item.name}`).join(', ');
+  }
+
+  if (typeof items === 'string' && items.trim()) {
+    try {
+      const parsed = JSON.parse(items);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((item) => `${item.quantity}x ${item.name}`).join(', ');
+      }
+    } catch {
+      return items;
+    }
+  }
+
+  return 'Order details unavailable';
+}
+
+function formatOrderShortId(orderId) {
+  return String(orderId || '').slice(-6) || '------';
+}
+
 export default function TrackPage() {
+  const router = useRouter();
   const { isAuthenticated, accessToken } = useAuth();
   const [orders, setOrders] = useState([]);
   const [guestLookup, setGuestLookup] = useState({ orderId: '', phone: '' });
@@ -323,14 +348,27 @@ export default function TrackPage() {
             const effectiveOrder = tracking?.order || order;
             const status = getCustomerOrderProgress(effectiveOrder, tracking?.assignment);
             const liveMapUrl = buildLiveMapUrl(tracking?.liveLocation);
+            const orderDetailsHref = `/order?id=${order.id}${phoneQuery}`;
 
             return (
-              <Link key={order.id} href={`/order?id=${order.id}${phoneQuery}`} className="card-hover p-4 block group">
+              <div
+                key={order.id}
+                role="link"
+                tabIndex={0}
+                onClick={() => router.push(orderDetailsHref)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    router.push(orderDetailsHref);
+                  }
+                }}
+                className="card-hover p-4 block group cursor-pointer"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-2xs text-ink-500 font-medium tabular-nums">#{order.id}</p>
+                    <p className="text-2xs text-ink-500 font-medium tabular-nums">#{formatOrderShortId(order.id)}</p>
                     <p className="text-base font-medium text-ink-900 mt-0.5 truncate">
-                      {order.items?.map((item) => `${item.quantity}x ${item.name}`).join(', ')}
+                      {formatOrderItemSummary(order.items)}
                     </p>
                     <p className="text-2xs text-ink-400 mt-1">{time}</p>
                     {tracking?.rider?.name && (
@@ -366,14 +404,18 @@ export default function TrackPage() {
                   </div>
                 )}
                 <div className="flex justify-end mt-2">
-                  <span className="text-2xs text-ink-400 font-medium group-hover:text-brand-600 transition-colors flex items-center gap-1">
+                  <Link
+                    href={orderDetailsHref}
+                    className="text-2xs text-ink-400 font-medium group-hover:text-brand-600 transition-colors flex items-center gap-1"
+                    onClick={(event) => event.stopPropagation()}
+                  >
                     View details
                     <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                     </svg>
-                  </span>
+                  </Link>
                 </div>
-              </Link>
+              </div>
             );
           })}
         </div>

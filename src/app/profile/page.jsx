@@ -15,6 +15,29 @@ import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 
 const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
 
+function formatOrderItemSummary(items) {
+  if (Array.isArray(items) && items.length > 0) {
+    return items.map((item) => `${item.quantity}x ${item.name}`).join(', ');
+  }
+
+  if (typeof items === 'string' && items.trim()) {
+    try {
+      const parsed = JSON.parse(items);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((item) => `${item.quantity}x ${item.name}`).join(', ');
+      }
+    } catch {
+      return items;
+    }
+  }
+
+  return 'Order details unavailable';
+}
+
+function formatOrderShortId(orderId) {
+  return String(orderId || '').slice(-6) || '------';
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   const { user, profile, isAuthenticated, signOut, loading, updateProfile, accessToken } = useAuth();
@@ -305,11 +328,11 @@ export default function ProfilePage() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <p className="text-2xs text-ink-500 font-medium tabular-nums">#{order.id.slice(-6)}</p>
+                        <p className="text-2xs text-ink-500 font-medium tabular-nums">#{formatOrderShortId(order.id)}</p>
                         <span className={status.color}>{status.label}</span>
                       </div>
                       <p className="text-base font-medium text-ink-900 mt-1 truncate">
-                        {order.items?.map((item) => `${item.quantity}x ${item.name}`).join(', ')}
+                        {formatOrderItemSummary(order.items)}
                       </p>
                     </div>
                     <span className="text-base font-bold text-ink-900 tabular-nums">{formatPrice(order.total)}</span>
@@ -344,11 +367,11 @@ export default function ProfilePage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <p className="text-2xs text-ink-400 tabular-nums">#{order.id.slice(-6)}</p>
+                        <p className="text-2xs text-ink-400 tabular-nums">#{formatOrderShortId(order.id)}</p>
                         <span className="text-2xs text-ink-400">{time}</span>
                       </div>
                       <p className="text-base font-medium text-ink-900 mt-1 truncate">
-                        {order.items?.map((item) => `${item.quantity}x ${item.name}`).join(', ')}
+                        {formatOrderItemSummary(order.items)}
                       </p>
                       <p className="text-sm font-bold text-ink-900 mt-1 tabular-nums">{formatPrice(order.total)}</p>
                     </div>
