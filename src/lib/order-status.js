@@ -55,7 +55,7 @@ const STATUS_ALIASES = {
 };
 
 const GENERIC_COMPLETED_STATUSES = ['complete', 'completed', 'fulfilled', 'served'];
-const DELIVERY_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Accepted by rider', 'On the way', 'Delivered'];
+const DELIVERY_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Rider accepted', 'Rider at Komis', 'On the way', 'Delivered'];
 const PICKUP_TIMELINE_STEPS = ['Confirmed', 'Preparing', 'Ready', 'Picked up'];
 
 const DELIVERY_STATUS_META = {
@@ -63,8 +63,9 @@ const DELIVERY_STATUS_META = {
   preparing: { label: 'Preparing', color: 'badge-warning', step: 1 },
   ready: { label: 'Ready for rider', color: 'badge-success', step: 2 },
   rider_accepted: { label: 'Rider accepted', color: 'badge-warning', step: 3 },
-  on_the_way: { label: 'On the way', color: 'badge-warning', step: 4 },
-  delivered: { label: 'Delivered', color: 'badge-success', step: 5 },
+  rider_at_restaurant: { label: 'Rider at Komis', color: 'badge-warning', step: 4 },
+  on_the_way: { label: 'On the way', color: 'badge-warning', step: 5 },
+  delivered: { label: 'Delivered', color: 'badge-success', step: 6 },
 };
 
 const PICKUP_STATUS_META = {
@@ -169,7 +170,9 @@ export function getCustomerOrderProgress(order = {}, assignment = null) {
       state = 'delivered';
     } else if (normalizedOrder.status === 'dispatched' || assignmentStatus === 'picked_up') {
       state = 'on_the_way';
-    } else if (assignmentStatus === 'accepted') {
+    } else if (assignmentStatus === 'arrived_at_restaurant') {
+      state = 'rider_at_restaurant';
+    } else if (assignmentStatus === 'accepted' || assignmentStatus === 'assigned') {
       state = 'rider_accepted';
     } else if (normalizedOrder.status === 'ready') {
       state = 'ready';
