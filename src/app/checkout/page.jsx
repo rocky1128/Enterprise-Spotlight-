@@ -725,12 +725,10 @@ export default function CheckoutPage() {
                 type="button"
                 onClick={handlePlaceOrder}
                 disabled={isProcessing}
-                className="mt-5 w-full rounded-full bg-brand-500 px-6 py-4 text-base font-bold text-white transition-colors hover:bg-brand-600 disabled:opacity-60 lg:hidden"
+                className="mt-5 w-full rounded-full bg-brand-500 px-6 py-5 text-base font-bold text-white transition-colors hover:bg-brand-600 disabled:opacity-60 lg:text-xl"
               >
                 {isProcessing ? 'Opening Paystack...' : `Place Order • ${formatPrice(Math.max(0, total - loyaltyDiscount - referralDiscount))}`}
               </button>
-
-              {paymentError && <div className="alert-error mt-4 lg:hidden">{paymentError}</div>}
             </CheckoutCard>
             <CheckoutCard
               title={orderType === 'delivery' ? 'Delivery' : 'Pickup'}
@@ -1031,16 +1029,7 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {paymentError && <div className="alert-error mt-4 hidden lg:block">{paymentError}</div>}
-
-              <button
-                type="button"
-                onClick={handlePlaceOrder}
-                disabled={isProcessing}
-                className="mt-6 hidden w-full rounded-full bg-brand-500 px-6 py-5 text-xl font-bold text-white transition-colors hover:bg-brand-600 disabled:opacity-60 lg:block"
-              >
-                {isProcessing ? 'Opening Paystack...' : 'Place Order'}
-              </button>
+              {paymentError && <div className="alert-error mt-4">{paymentError}</div>}
             </CheckoutCard>
           </div>
         </div>
