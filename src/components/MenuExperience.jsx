@@ -110,9 +110,7 @@ export default function MenuExperience({ mode = 'menu' }) {
   const [search, setSearch] = useState('');
   const [showStickyShadow, setShowStickyShadow] = useState(false);
   const menuSectionRef = useRef(null);
-  const { totalItems, total, customerInfo, detectedLocation } = useCart();
-
-  const activeDeliveryAddress = customerInfo?.address || detectedLocation?.fullAddress || '';
+  const { totalItems, total } = useCart();
 
   const allItems = useMemo(() => getAllItems(), []);
   const isSearchMode = mode === 'search';
@@ -189,15 +187,6 @@ export default function MenuExperience({ mode = 'menu' }) {
                   placeholder="Search menu items"
                 />
               </div>
-              {activeDeliveryAddress && (
-                <div className="mt-2 flex items-center gap-1.5 md:hidden">
-                  <svg className="h-3.5 w-3.5 shrink-0 text-brand-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
-                  </svg>
-                  <span className="truncate text-xs font-medium text-ink-500">{activeDeliveryAddress}</span>
-                </div>
-              )}
             </div>
 
             <div className="mt-4">

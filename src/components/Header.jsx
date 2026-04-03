@@ -83,6 +83,8 @@ export default function Header() {
     setDetectedLocation,
     restaurantLocation,
   } = useCart();
+
+  const activeDeliveryAddress = customerInfo?.address || detectedLocation?.fullAddress || '';
   const { isAuthenticated, profile } = useAuth();
   const pathname = usePathname();
   const [isLocationMenuOpen, setIsLocationMenuOpen] = useState(false);
@@ -190,9 +192,16 @@ export default function Header() {
                 priority
               />
             </div>
-            <span className="max-w-[118px] truncate text-sm font-bold tracking-tight text-ink-900 transition-colors group-hover:text-brand-600 sm:max-w-none sm:text-md">
-              Komis Kenkey
-            </span>
+            <div className="min-w-0">
+              <span className="block max-w-[118px] truncate text-sm font-bold tracking-tight text-ink-900 transition-colors group-hover:text-brand-600 sm:max-w-none sm:text-md">
+                Komis Kenkey
+              </span>
+              {activeDeliveryAddress && (
+                <span className="block max-w-[130px] truncate text-[10px] font-medium text-ink-400 md:hidden">
+                  {activeDeliveryAddress}
+                </span>
+              )}
+            </div>
           </Link>
 
           <nav className="hidden flex-1 items-center justify-center gap-1 md:flex">
