@@ -66,35 +66,37 @@ export async function GET(request, { params }) {
   }
 
   const supabase = createServerSupabaseClient();
-  const [{ data: assignment }, { data: riderPresence }] = await Promise.all([
-    supabase
-      .from('rider_assignments')
-      .select('*')
-      .eq('order_id', params.id)
-      .neq('status', 'declined')
-      .order('assigned_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from('rider_presence')
-      .select('rider_id, current_order_id, last_location_at, last_latitude, last_longitude, last_accuracy, last_heading, last_speed')
-      .eq('current_order_id', params.id)
-      .maybeSingle(),
-  ]);
+  const { data: assignment } = await supabase
+    .from('rider_assignments')
+    .select('*')
+    .eq('order_id', params.id)
+    .neq('status', 'declined')
+    .order('assigned_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
   let rider = null;
+  let riderPresence = null;
   if (assignment?.rider_id) {
-    const { data } = await supabase
-      .from('riders')
-      .select('id, name, phone')
-      .eq('id', assignment.rider_id)
-      .maybeSingle();
+    const [{ data: riderData }, { data: presenceData }] = await Promise.all([
+      supabase
+        .from('riders')
+        .select('id, name, phone')
+        .eq('id', assignment.rider_id)
+        .maybeSingle(),
+      supabase
+        .from('rider_presence')
+        .select('rider_id, current_order_id, last_location_at, last_latitude, last_longitude, last_accuracy, last_heading, last_speed, location_sharing_enabled')
+        .eq('rider_id', assignment.rider_id)
+        .maybeSingle(),
+    ]);
 
-    rider = data || null;
+    rider = riderData || null;
+    riderPresence = presenceData || null;
   }
 
   const hasFreshLocation = riderPresence
-    && riderPresence.current_order_id === params.id
+    && riderPresence.location_sharing_enabled !== false
     && riderPresence.last_latitude != null
     && riderPresence.last_longitude != null
     && isLocationFresh(riderPresence.last_location_at);
