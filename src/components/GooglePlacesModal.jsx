@@ -209,23 +209,54 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
           />
         </div>
 
-        {status && <p className="mt-2 text-xs font-medium text-brand-600">{status}</p>}
-        {!status && searchError && <p className="mt-2 text-xs font-medium text-brand-600">{searchError}</p>}
+        {status && (
+          <div className="mt-3 rounded-2xl border border-brand-100 bg-brand-50 px-4 py-3 text-xs font-medium text-brand-700">
+            {status}
+          </div>
+        )}
+        {!status && searchError && (
+          <div className="mt-3 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+            {searchError}
+          </div>
+        )}
+
+        {!preview && !hasTypedQuery && !status && !searchError && (
+          <div className="mt-3 rounded-2xl border border-dashed border-ink-200 bg-surface-50 px-4 py-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Search tips</p>
+            <p className="mt-1 text-sm text-ink-600">Type a street, area, or landmark to see Google place matches nearby.</p>
+          </div>
+        )}
 
         {!preview && (isSearching || suggestions.length > 0) && (
-          <div className="mt-3 overflow-hidden rounded-2xl border border-ink-100 bg-white">
+          <div className="mt-3 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-sm">
+            <div className="border-b border-ink-100 bg-surface-50 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Search results</p>
+            </div>
             {isSearching && (
-              <div className="px-4 py-3 text-sm text-ink-500">Searching addresses...</div>
+              <div className="px-4 py-4 text-sm text-ink-500">Searching addresses...</div>
             )}
             {!isSearching && suggestions.map((suggestion) => (
               <button
                 key={suggestion.id}
                 type="button"
                 onClick={() => selectSuggestion(suggestion)}
-                className="flex w-full flex-col gap-0.5 border-t border-ink-100 px-4 py-3 text-left first:border-t-0 hover:bg-surface-50"
+                className="flex w-full items-start gap-3 border-t border-ink-100 px-4 py-3 text-left first:border-t-0 hover:bg-surface-50"
               >
-                <span className="text-sm font-semibold text-ink-900">{suggestion.label}</span>
-                <span className="text-xs text-ink-500">{suggestion.fullAddress}</span>
+                <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-500">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
+                  </svg>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-ink-900">{suggestion.label}</span>
+                  <span className="mt-0.5 block text-xs text-ink-500">{suggestion.fullAddress}</span>
+                </span>
+                <span className="mt-1 text-ink-300">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5.25l6 6-6 6" />
+                  </svg>
+                </span>
               </button>
             ))}
           </div>
@@ -254,14 +285,19 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
           type="button"
           onClick={useCurrentLocation}
           disabled={isLocating}
-          className="mt-3 flex w-full items-center justify-between rounded-2xl border border-ink-200 px-4 py-3 text-sm font-semibold text-ink-800 transition-colors hover:bg-surface-50 disabled:opacity-60"
+          className="mt-3 flex w-full items-center justify-between rounded-2xl border border-ink-200 bg-white px-4 py-3 text-left transition-colors hover:bg-surface-50 disabled:opacity-60"
         >
-          <span className="flex items-center gap-2">
-            <svg className="h-4 w-4 text-brand-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-              <circle cx="12" cy="12" r="3" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-            </svg>
-            {isLocating ? 'Locating...' : 'Use my current location'}
+          <span className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-50 text-brand-500">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <circle cx="12" cy="12" r="3" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+              </svg>
+            </span>
+            <span>
+              <span className="block text-sm font-semibold text-ink-900">{isLocating ? 'Locating...' : 'Use my current location'}</span>
+              <span className="mt-0.5 block text-xs text-ink-500">Pick your live position automatically</span>
+            </span>
           </span>
           {!isLocating && (
             <svg className="h-4 w-4 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">

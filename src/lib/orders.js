@@ -113,6 +113,6 @@ export async function submitOrderRatings(orderId, payload, options = {}) {
     body: JSON.stringify(payload),
   });
 
-  const data = await readJson(response, 'Failed to save your ratings');
+  const data = await readJson(response, 'Failed to save your feedback');
   return data.order ?? null;
 }

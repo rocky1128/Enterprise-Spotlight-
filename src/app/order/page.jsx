@@ -31,6 +31,63 @@ function formatTimeAgo(dateString) {
   return `${hours}h ago`;
 }
 
+const LOW_RATING_THRESHOLD = 3;
+const LOW_RATING_OPTIONS = {
+  food: [
+    'Food was cold',
+    'Taste was not right',
+    'Portion was too small',
+    'Order was incomplete',
+    'Took too long',
+  ],
+  rider: [
+    'Delivery took too long',
+    'Could not find my location',
+    'Poor communication',
+    'Order handling issue',
+    'Unprofessional behavior',
+  ],
+};
+
+function normalizeFeedbackReasons(value) {
+  return Array.isArray(value)
+    ? [...new Set(value.map((reason) => `${reason}`.trim()).filter(Boolean))]
+    : [];
+}
+
+function createEmptyRatingFeedback() {
+  return {
+    rating: 0,
+    reasons: [],
+    note: '',
+  };
+}
+
+function createDefaultRatingsState() {
+  return {
+    food: createEmptyRatingFeedback(),
+    rider: createEmptyRatingFeedback(),
+  };
+}
+
+function buildRatingsStateFromOrder(order) {
+  const foodRating = Number(order?.food_rating) || 0;
+  const riderRating = Number(order?.rider_rating) || 0;
+
+  return {
+    food: {
+      rating: foodRating,
+      reasons: foodRating <= LOW_RATING_THRESHOLD ? normalizeFeedbackReasons(order?.food_feedback_reasons) : [],
+      note: foodRating <= LOW_RATING_THRESHOLD ? `${order?.food_feedback_note || ''}` : '',
+    },
+    rider: {
+      rating: riderRating,
+      reasons: riderRating <= LOW_RATING_THRESHOLD ? normalizeFeedbackReasons(order?.rider_feedback_reasons) : [],
+      note: riderRating <= LOW_RATING_THRESHOLD ? `${order?.rider_feedback_note || ''}` : '',
+    },
+  };
+}
+
 
 function StatusSplash({ progress }) {
   if (progress.state === 'pending_payment') {
@@ -205,7 +262,44 @@ function LiveTrackingCard({ tracking }) {
   );
 }
 
-function RatingSelector({ title, subtitle, value, onChange }) {
+function RatingFollowUp({ options, reasons, note, onToggleReason, onNoteChange }) {
+  return (
+    <div className="mt-3 rounded-2xl border border-amber-200/70 bg-white p-3">
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-600">Help us improve</p>
+      <p className="mt-1 text-sm text-ink-500">Select all that apply and tell us anything we missed.</p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {options.map((option) => {
+          const active = reasons.includes(option);
+          return (
+            <button
+              key={option}
+              type="button"
+              onClick={() => onToggleReason(option)}
+              className={`rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
+                active
+                  ? 'border-brand-500 bg-brand-500 text-white'
+                  : 'border-ink-200 bg-surface-50 text-ink-600 hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700'
+              }`}
+            >
+              {option}
+            </button>
+          );
+        })}
+      </div>
+
+      <textarea
+        value={note}
+        onChange={(event) => onNoteChange(event.target.value)}
+        placeholder="Share more details if you want..."
+        rows={3}
+        className="mt-3 w-full rounded-2xl border border-ink-200 bg-surface-50 px-4 py-3 text-sm text-ink-900 placeholder-ink-400 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
+      />
+    </div>
+  );
+}
+
+function RatingSelector({ title, subtitle, value, onChange, children }) {
   return (
     <div className="rounded-2xl border border-ink-200/60 bg-surface-50 px-4 py-3">
       <div className="flex items-start justify-between gap-3">
@@ -238,6 +332,8 @@ function RatingSelector({ title, subtitle, value, onChange }) {
           );
         })}
       </div>
+
+      {children}
     </div>
   );
 }
@@ -253,11 +349,12 @@ function OrderContent() {
   const [loading, setLoading] = useState(true);
   const [isRetrying, setIsRetrying] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState('');
-  const [ratings, setRatings] = useState({ food: 0, rider: 0 });
+  const [ratings, setRatings] = useState(createDefaultRatingsState);
   const [ratingsDirty, setRatingsDirty] = useState(false);
   const ratingsOrderIdRef = useRef('');
   const ratingsSaveInFlightRef = useRef(false);
   const queuedRatingsRef = useRef(null);
+  const ratingsSaveTimeoutRef = useRef(null);
 
   useRoutePrefetch(['/menu', '/track', '/cart']);
 
@@ -384,20 +481,36 @@ function OrderContent() {
   useEffect(() => {
     if (!order?.id) return;
 
-    const nextRatings = {
-      food: Number(order.food_rating) || 0,
-      rider: Number(order.rider_rating) || 0,
-    };
+    const nextRatings = buildRatingsStateFromOrder(order);
     const isNewOrder = ratingsOrderIdRef.current !== order.id;
 
     if (isNewOrder || !ratingsDirty) {
       ratingsOrderIdRef.current = order.id;
       queuedRatingsRef.current = null;
       ratingsSaveInFlightRef.current = false;
+      if (ratingsSaveTimeoutRef.current) {
+        window.clearTimeout(ratingsSaveTimeoutRef.current);
+        ratingsSaveTimeoutRef.current = null;
+      }
       setRatings(nextRatings);
       setRatingsDirty(false);
     }
-  }, [order?.id, order?.food_rating, order?.rider_rating, ratingsDirty]);
+  }, [
+    order?.id,
+    order?.food_feedback_note,
+    order?.food_feedback_reasons,
+    order?.food_rating,
+    order?.rider_feedback_note,
+    order?.rider_feedback_reasons,
+    order?.rider_rating,
+    ratingsDirty,
+  ]);
+
+  useEffect(() => () => {
+    if (ratingsSaveTimeoutRef.current) {
+      window.clearTimeout(ratingsSaveTimeoutRef.current);
+    }
+  }, []);
 
   const handleRetryPayment = async () => {
     if (!order) return;
@@ -459,26 +572,41 @@ function OrderContent() {
 
   const buildRatingsPayload = (nextRatings) => {
     const payload = {};
+    const foodFeedback = nextRatings.food || createEmptyRatingFeedback();
+    const riderFeedback = nextRatings.rider || createEmptyRatingFeedback();
 
-    if (Number.isInteger(nextRatings.food) && nextRatings.food >= 1 && nextRatings.food <= 5) {
-      payload.foodRating = nextRatings.food;
+    if (Number.isInteger(foodFeedback.rating) && foodFeedback.rating >= 1 && foodFeedback.rating <= 5) {
+      payload.foodRating = foodFeedback.rating;
+      payload.foodFeedbackReasons = foodFeedback.rating <= LOW_RATING_THRESHOLD ? normalizeFeedbackReasons(foodFeedback.reasons) : [];
+      payload.foodFeedbackNote = foodFeedback.rating <= LOW_RATING_THRESHOLD ? `${foodFeedback.note || ''}` : '';
     }
 
-    if (canRateRider && Number.isInteger(nextRatings.rider) && nextRatings.rider >= 1 && nextRatings.rider <= 5) {
-      payload.riderRating = nextRatings.rider;
+    if (canRateRider && Number.isInteger(riderFeedback.rating) && riderFeedback.rating >= 1 && riderFeedback.rating <= 5) {
+      payload.riderRating = riderFeedback.rating;
+      payload.riderFeedbackReasons = riderFeedback.rating <= LOW_RATING_THRESHOLD ? normalizeFeedbackReasons(riderFeedback.reasons) : [];
+      payload.riderFeedbackNote = riderFeedback.rating <= LOW_RATING_THRESHOLD ? `${riderFeedback.note || ''}` : '';
     }
 
     return payload;
   };
 
   const flushQueuedRatings = async () => {
+    if (ratingsSaveTimeoutRef.current) {
+      window.clearTimeout(ratingsSaveTimeoutRef.current);
+      ratingsSaveTimeoutRef.current = null;
+    }
+
     if (ratingsSaveInFlightRef.current || !order?.id) return;
 
     const nextRatings = queuedRatingsRef.current;
     if (!nextRatings) return;
 
     const payload = buildRatingsPayload(nextRatings);
-    if (!Object.keys(payload).length) return;
+    if (!Object.keys(payload).length) {
+      queuedRatingsRef.current = null;
+      setRatingsDirty(false);
+      return;
+    }
 
     queuedRatingsRef.current = null;
     ratingsSaveInFlightRef.current = true;
@@ -510,12 +638,9 @@ function OrderContent() {
       }
     } catch (error) {
       queuedRatingsRef.current = null;
-      setRatings({
-        food: Number(order?.food_rating) || 0,
-        rider: Number(order?.rider_rating) || 0,
-      });
+      setRatings(buildRatingsStateFromOrder(order));
       setRatingsDirty(false);
-      showToast(error.message || 'Could not save your rating right now.', 'error');
+      showToast(error.message || 'Could not save your feedback right now.', 'error');
     } finally {
       ratingsSaveInFlightRef.current = false;
       if (queuedRatingsRef.current) {
@@ -524,15 +649,66 @@ function OrderContent() {
     }
   };
 
-  const handleRatingChange = (field, value) => {
-    if (!order) return;
-    if (!ratingsDirty && ratings[field] === value) return;
-
-    const nextRatings = { ...ratings, [field]: value };
+  const queueRatingsSave = (nextRatings, delayMs = 120) => {
     queuedRatingsRef.current = nextRatings;
     setRatings(nextRatings);
     setRatingsDirty(true);
-    flushQueuedRatings();
+
+    if (ratingsSaveTimeoutRef.current) {
+      window.clearTimeout(ratingsSaveTimeoutRef.current);
+    }
+
+    ratingsSaveTimeoutRef.current = window.setTimeout(() => {
+      ratingsSaveTimeoutRef.current = null;
+      flushQueuedRatings();
+    }, delayMs);
+  };
+
+  const handleRatingChange = (field, value) => {
+    if (!order) return;
+    if (!ratingsDirty && ratings[field]?.rating === value) return;
+
+    const currentFeedback = ratings[field] || createEmptyRatingFeedback();
+    const nextRatings = {
+      ...ratings,
+      [field]: {
+        rating: value,
+        reasons: value <= LOW_RATING_THRESHOLD ? currentFeedback.reasons : [],
+        note: value <= LOW_RATING_THRESHOLD ? currentFeedback.note : '',
+      },
+    };
+
+    queueRatingsSave(nextRatings);
+  };
+
+  const handleFeedbackReasonToggle = (field, reason) => {
+    if (!order) return;
+
+    const currentFeedback = ratings[field] || createEmptyRatingFeedback();
+    const nextReasons = currentFeedback.reasons.includes(reason)
+      ? currentFeedback.reasons.filter((item) => item !== reason)
+      : [...currentFeedback.reasons, reason];
+
+    queueRatingsSave({
+      ...ratings,
+      [field]: {
+        ...currentFeedback,
+        reasons: nextReasons,
+      },
+    });
+  };
+
+  const handleFeedbackNoteChange = (field, note) => {
+    if (!order) return;
+
+    const currentFeedback = ratings[field] || createEmptyRatingFeedback();
+    queueRatingsSave({
+      ...ratings,
+      [field]: {
+        ...currentFeedback,
+        note,
+      },
+    }, 500);
   };
 
   if (loading) {
@@ -698,17 +874,37 @@ function OrderContent() {
             <RatingSelector
               title="Food rating"
               subtitle="How was the meal?"
-              value={ratings.food}
+              value={ratings.food.rating}
               onChange={(value) => handleRatingChange('food', value)}
-            />
+            >
+              {ratings.food.rating > 0 && ratings.food.rating <= LOW_RATING_THRESHOLD && (
+                <RatingFollowUp
+                  options={LOW_RATING_OPTIONS.food}
+                  reasons={ratings.food.reasons}
+                  note={ratings.food.note}
+                  onToggleReason={(reason) => handleFeedbackReasonToggle('food', reason)}
+                  onNoteChange={(value) => handleFeedbackNoteChange('food', value)}
+                />
+              )}
+            </RatingSelector>
 
             {canRateRider && (
               <RatingSelector
                 title="Rider rating"
                 subtitle={tracking?.rider?.name ? `How was ${tracking.rider.name}?` : 'How was the delivery rider?'}
-                value={ratings.rider}
+                value={ratings.rider.rating}
                 onChange={(value) => handleRatingChange('rider', value)}
-              />
+              >
+                {ratings.rider.rating > 0 && ratings.rider.rating <= LOW_RATING_THRESHOLD && (
+                  <RatingFollowUp
+                    options={LOW_RATING_OPTIONS.rider}
+                    reasons={ratings.rider.reasons}
+                    note={ratings.rider.note}
+                    onToggleReason={(reason) => handleFeedbackReasonToggle('rider', reason)}
+                    onNoteChange={(value) => handleFeedbackNoteChange('rider', value)}
+                  />
+                )}
+              </RatingSelector>
             )}
           </div>
         </div>

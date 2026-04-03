@@ -70,6 +70,35 @@ function isValidRating(value) {
   return Number.isInteger(value) && value >= 1 && value <= 5;
 }
 
+function sanitizeFeedbackReasons(value) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  if (!Array.isArray(value)) {
+    throw new Error('Feedback reasons must be a list.');
+  }
+
+  return [...new Set(value
+    .map((reason) => `${reason}`.trim())
+    .filter(Boolean)
+    .slice(0, 6))];
+}
+
+function sanitizeFeedbackNote(value) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  const note = `${value}`.trim();
+
+  if (note.length > 500) {
+    throw new Error('Feedback note must be 500 characters or less.');
+  }
+
+  return note;
+}
+
 export async function GET(request, { params }) {
   const order = normalizeOrder(await loadOrder(params.id));
 
@@ -103,7 +132,27 @@ export async function PATCH(request, { params }) {
   const hasFoodRating = body.foodRating !== undefined && body.foodRating !== null && `${body.foodRating}` !== '';
   const hasRiderRating = body.riderRating !== undefined && body.riderRating !== null && `${body.riderRating}` !== '';
   const foodRating = hasFoodRating ? Number(body.foodRating) : null;
+  const hasFoodFeedbackReasons = body.foodFeedbackReasons !== undefined;
+  const hasFoodFeedbackNote = body.foodFeedbackNote !== undefined;
+  const hasRiderFeedbackReasons = body.riderFeedbackReasons !== undefined;
+  const hasRiderFeedbackNote = body.riderFeedbackNote !== undefined;
   const isPickupOrder = order.order_type === 'in-person';
+  let foodFeedbackReasons = null;
+  let foodFeedbackNote = null;
+  let riderFeedbackReasons = null;
+  let riderFeedbackNote = null;
+
+  try {
+    foodFeedbackReasons = sanitizeFeedbackReasons(body.foodFeedbackReasons);
+    foodFeedbackNote = sanitizeFeedbackNote(body.foodFeedbackNote);
+    riderFeedbackReasons = sanitizeFeedbackReasons(body.riderFeedbackReasons);
+    riderFeedbackNote = sanitizeFeedbackNote(body.riderFeedbackNote);
+  } catch (error) {
+    return NextResponse.json(
+      { message: error.message || 'Could not save your feedback right now.' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
 
   if (!['picked_up', 'delivered'].includes(order.status)) {
     return NextResponse.json(
@@ -115,6 +164,20 @@ export async function PATCH(request, { params }) {
   if (!hasFoodRating && !hasRiderRating) {
     return NextResponse.json(
       { message: 'Choose at least one rating to save.' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  if ((hasFoodFeedbackReasons || hasFoodFeedbackNote) && !hasFoodRating) {
+    return NextResponse.json(
+      { message: 'Choose a food rating before leaving food feedback.' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  if ((hasRiderFeedbackReasons || hasRiderFeedbackNote) && !hasRiderRating) {
+    return NextResponse.json(
+      { message: 'Choose a rider rating before leaving rider feedback.' },
       { status: 400, headers: NO_STORE_HEADERS },
     );
   }
@@ -149,10 +212,14 @@ export async function PATCH(request, { params }) {
 
   if (hasFoodRating) {
     updates.food_rating = foodRating;
+    updates.food_feedback_reasons = foodRating <= 3 ? (foodFeedbackReasons || []) : [];
+    updates.food_feedback_note = foodRating <= 3 ? (foodFeedbackNote || null) : null;
   }
 
   if (assignment && hasRiderRating) {
     updates.rider_rating = riderRating;
+    updates.rider_feedback_reasons = riderRating <= 3 ? (riderFeedbackReasons || []) : [];
+    updates.rider_feedback_note = riderRating <= 3 ? (riderFeedbackNote || null) : null;
   }
 
   const supabase = createServerSupabaseClient();
@@ -165,7 +232,7 @@ export async function PATCH(request, { params }) {
 
   if (error || !data) {
     return NextResponse.json(
-      { message: 'Could not save your rating right now.' },
+      { message: 'Could not save your feedback right now.' },
       { status: 500, headers: NO_STORE_HEADERS },
     );
   }
