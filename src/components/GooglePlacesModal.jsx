@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { buildDeliveryQuoteFromDistance, calculateDistanceKm } from '../lib/delivery';
 import { detectCurrentLocationAddress } from '../lib/current-location';
-import { searchAddressSuggestions } from '../lib/geocoding';
+import { resolveAddressSuggestion, searchAddressSuggestions } from '../lib/geocoding';
 
 const KITCHEN = {
   latitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LATITUDE) || 5.636,
@@ -26,6 +26,7 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
   const [suggestions, setSuggestions] = useState([]);
   const [isLocating, setIsLocating] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [hasTypedQuery, setHasTypedQuery] = useState(false);
 
   useEffect(() => {
     if (!isOpen) {
@@ -34,6 +35,7 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
       setSearchError('');
       setSuggestions([]);
       setPreview(null);
+      setHasTypedQuery(false);
       return;
     }
 
@@ -42,6 +44,7 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
     setSearchError('');
     setSuggestions([]);
     setPreview(null);
+    setHasTypedQuery(false);
   }, [customerInfo?.address, isOpen]);
 
   useEffect(() => {
@@ -51,7 +54,7 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
 
     const trimmedQuery = query.trim();
 
-    if (trimmedQuery.length < 3) {
+    if (!hasTypedQuery || trimmedQuery.length < 3) {
       setIsSearching(false);
       setSuggestions([]);
       setSearchError('');
@@ -88,25 +91,37 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [isOpen, query]);
+  }, [hasTypedQuery, isOpen, query]);
 
-  function selectSuggestion(suggestion) {
+  async function selectSuggestion(suggestion) {
     if (!suggestion) return;
 
-    const address = suggestion.fullAddress || suggestion.label;
-    const quote = calcDeliveryFeeFromCoords(suggestion.latitude, suggestion.longitude);
-
-    setQuery(address);
-    setPreview({
-      address,
-      lat: suggestion.latitude,
-      lng: suggestion.longitude,
-      fee: quote?.fee ?? null,
-      label: quote?.label ?? '',
-    });
-    setStatus('');
+    setIsSearching(true);
+    setStatus('Loading location details...');
     setSearchError('');
-    setSuggestions([]);
+
+    try {
+      const resolvedSuggestion = await resolveAddressSuggestion(suggestion);
+      const address = resolvedSuggestion.fullAddress || resolvedSuggestion.label;
+      const quote = calcDeliveryFeeFromCoords(resolvedSuggestion.latitude, resolvedSuggestion.longitude);
+
+      setQuery(address);
+      setPreview({
+        address,
+        lat: resolvedSuggestion.latitude,
+        lng: resolvedSuggestion.longitude,
+        fee: quote?.fee ?? null,
+        label: quote?.label ?? '',
+      });
+      setSuggestions([]);
+      setStatus('');
+      setHasTypedQuery(false);
+    } catch {
+      setSearchError('Could not load that address right now.');
+      setStatus('');
+    } finally {
+      setIsSearching(false);
+    }
   }
 
   function confirmSelection() {
@@ -149,6 +164,7 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
         label: quote?.label ?? '',
       });
       setStatus('');
+      setHasTypedQuery(false);
     } catch (error) {
       setStatus(error?.message || 'Could not get location. Please search manually.');
     } finally {
@@ -186,6 +202,7 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
               setPreview(null);
               setStatus('');
               setSearchError('');
+              setHasTypedQuery(true);
             }}
             placeholder="Search area, street or landmark..."
             className="w-full rounded-2xl border border-ink-200 bg-surface-50 py-3.5 pl-10 pr-4 text-sm text-ink-900 placeholder-ink-400 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"

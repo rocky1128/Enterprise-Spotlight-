@@ -3,6 +3,7 @@ import {
   mapMapboxGeocodeResult,
   mapMapboxReverseResult,
 } from './mapbox';
+import { hasGoogleMapsApiKey, loadGoogleMaps } from './google-maps';
 
 const NOMINATIM_BASE_URL = 'https://nominatim.openstreetmap.org';
 const GHANA_COUNTRY_CODE = 'gh';
@@ -13,6 +14,10 @@ const RESTAURANT_ADDRESS_QUERY = process.env.NEXT_PUBLIC_RESTAURANT_ADDRESS || '
 const RESTAURANT_LATITUDE = process.env.NEXT_PUBLIC_RESTAURANT_LATITUDE;
 const RESTAURANT_LONGITUDE = process.env.NEXT_PUBLIC_RESTAURANT_LONGITUDE;
 let restaurantLocationPromise = null;
+
+function isBrowserEnvironment() {
+  return typeof window !== 'undefined';
+}
 
 function normalizeText(value = '') {
   return value.trim().toLowerCase();
@@ -53,6 +58,15 @@ function buildAddressLabel(result) {
   return primary.join(', ') || result.display_name;
 }
 
+function buildFormattedAddressLabel(formattedAddress = '') {
+  const parts = `${formattedAddress}`
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  return parts.slice(0, 3).join(', ') || formattedAddress;
+}
+
 function mapNominatimResult(result) {
   return {
     id: `${result.place_id}`,
@@ -63,6 +77,110 @@ function mapNominatimResult(result) {
     confidence: Number(result.importance ?? 0),
     category: result.type || '',
   };
+}
+
+function getLatLngValue(location) {
+  if (!location) {
+    return null;
+  }
+
+  const latitude = typeof location.lat === 'function' ? location.lat() : Number(location.lat);
+  const longitude = typeof location.lng === 'function' ? location.lng() : Number(location.lng);
+
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null;
+  }
+
+  return {
+    latitude,
+    longitude,
+  };
+}
+
+function mapGoogleSuggestion(suggestion, index) {
+  const prediction = suggestion?.placePrediction;
+  const fullText = prediction?.text?.text || prediction?.text?.toString?.() || '';
+  const label = prediction?.mainText?.text || fullText;
+  const secondaryText = prediction?.secondaryText?.text || '';
+
+  return {
+    id: prediction?.placeId || `google-${index}-${fullText || label}`,
+    placeId: prediction?.placeId || '',
+    label: label || fullText,
+    fullAddress: secondaryText ? `${label}, ${secondaryText}` : (fullText || label),
+    confidence: 1,
+    category: prediction?.types?.[0] || 'address',
+    provider: 'google',
+  };
+}
+
+function mapGoogleGeocodeResult(result, fallback = {}) {
+  const coordinates = getLatLngValue(result?.geometry?.location);
+
+  if (!coordinates) {
+    throw new Error('Could not read that address');
+  }
+
+  const fullAddress = result?.formatted_address || fallback.fullAddress || fallback.label || '';
+
+  return {
+    id: fallback.placeId || fallback.id || result?.place_id || fullAddress,
+    placeId: fallback.placeId || result?.place_id || '',
+    label: fallback.label || buildFormattedAddressLabel(fullAddress),
+    fullAddress,
+    latitude: coordinates.latitude,
+    longitude: coordinates.longitude,
+    confidence: 1,
+    category: fallback.category || result?.types?.[0] || 'address',
+    provider: 'google',
+  };
+}
+
+async function searchGoogleSuggestions(query) {
+  const googleMaps = await loadGoogleMaps();
+  const { AutocompleteSuggestion } = await googleMaps.importLibrary('places');
+  const { suggestions = [] } = await AutocompleteSuggestion.fetchAutocompleteSuggestions({
+    input: query.trim(),
+    includedRegionCodes: [GHANA_COUNTRY_CODE],
+    language: 'en',
+    region: GHANA_COUNTRY_CODE,
+  });
+
+  return suggestions.slice(0, 5).map(mapGoogleSuggestion);
+}
+
+async function resolveGoogleSuggestion(suggestion) {
+  const googleMaps = await loadGoogleMaps();
+  const geocoder = new googleMaps.Geocoder();
+  const response = await geocoder.geocode({ placeId: suggestion.placeId });
+  const match = response?.results?.[0];
+
+  if (!match) {
+    throw new Error('Could not read that address');
+  }
+
+  return mapGoogleGeocodeResult(match, suggestion);
+}
+
+async function reverseGoogleLocation(latitude, longitude) {
+  const googleMaps = await loadGoogleMaps();
+  const geocoder = new googleMaps.Geocoder();
+  const response = await geocoder.geocode({
+    location: {
+      lat: Number(latitude),
+      lng: Number(longitude),
+    },
+  });
+  const match = response?.results?.[0];
+
+  if (!match) {
+    throw new Error('Could not read your current location');
+  }
+
+  return mapGoogleGeocodeResult(match, {
+    id: `${latitude},${longitude}`,
+    label: buildFormattedAddressLabel(match.formatted_address),
+  });
 }
 
 async function searchNominatimSuggestions(query) {
@@ -184,6 +302,14 @@ async function reverseMapboxLocation(latitude, longitude) {
   return mapMapboxReverseResult(match);
 }
 
+async function searchAddressSuggestionsWithFallback(query) {
+  try {
+    return await searchMapboxSuggestions(query);
+  } catch {
+    return searchNominatimSuggestions(query);
+  }
+}
+
 export async function searchAddressSuggestions(query) {
   const trimmedQuery = query.trim();
 
@@ -191,14 +317,49 @@ export async function searchAddressSuggestions(query) {
     return [];
   }
 
-  try {
-    return await searchMapboxSuggestions(trimmedQuery);
-  } catch {
-    return searchNominatimSuggestions(trimmedQuery);
+  if (isBrowserEnvironment() && hasGoogleMapsApiKey()) {
+    try {
+      return await searchGoogleSuggestions(trimmedQuery);
+    } catch {
+      // Fall back below when Google is unavailable or quota-limited.
+    }
   }
+
+  return searchAddressSuggestionsWithFallback(trimmedQuery);
+}
+
+export async function resolveAddressSuggestion(suggestion) {
+  if (!suggestion) {
+    throw new Error('Could not read that address');
+  }
+
+  const latitude = Number(suggestion.latitude);
+  const longitude = Number(suggestion.longitude);
+
+  if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+    return {
+      ...suggestion,
+      latitude,
+      longitude,
+    };
+  }
+
+  if (suggestion.provider === 'google' && suggestion.placeId && isBrowserEnvironment() && hasGoogleMapsApiKey()) {
+    return resolveGoogleSuggestion(suggestion);
+  }
+
+  throw new Error('Could not read that address');
 }
 
 export async function reverseGeocodeLocation(latitude, longitude) {
+  if (isBrowserEnvironment() && hasGoogleMapsApiKey()) {
+    try {
+      return await reverseGoogleLocation(latitude, longitude);
+    } catch {
+      // Fall back below when Google is unavailable or quota-limited.
+    }
+  }
+
   try {
     return await reverseMapboxLocation(latitude, longitude);
   } catch {
@@ -214,7 +375,7 @@ export async function getRestaurantLocation() {
   }
 
   if (!restaurantLocationPromise) {
-    restaurantLocationPromise = searchAddressSuggestions(RESTAURANT_ADDRESS_QUERY)
+    restaurantLocationPromise = searchAddressSuggestionsWithFallback(RESTAURANT_ADDRESS_QUERY)
       .then((results) => results[0] || null)
       .catch(() => null);
   }

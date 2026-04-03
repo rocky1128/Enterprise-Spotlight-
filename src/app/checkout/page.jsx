@@ -9,7 +9,7 @@ import LocationMapPicker from '../../components/LocationMapPicker';
 import { formatPrice } from '../../lib/menu-data';
 import { createOrder, confirmOrderPayment } from '../../lib/orders';
 import { generateReference, initiatePayment, preloadPaymentClient } from '../../lib/paystack';
-import { searchAddressSuggestions } from '../../lib/geocoding';
+import { resolveAddressSuggestion, searchAddressSuggestions } from '../../lib/geocoding';
 import { detectCurrentLocationAddress } from '../../lib/current-location';
 import { formatScheduleLabel } from '../../lib/scheduling';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
@@ -182,6 +182,7 @@ export default function CheckoutPage() {
   const [isSearchingAddress, setIsSearchingAddress] = useState(false);
   const [addressSearchError, setAddressSearchError] = useState('');
   const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const [hasTypedAddressQuery, setHasTypedAddressQuery] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState('');
   const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
@@ -279,11 +280,12 @@ export default function CheckoutPage() {
       setAddressSuggestions([]);
       setAddressSearchError('');
       setIsSearchingAddress(false);
+      setHasTypedAddressQuery(false);
       return undefined;
     }
 
     const query = customerInfo.address.trim();
-    if (query.length < 3) {
+    if (!hasTypedAddressQuery || query.length < 3) {
       setAddressSuggestions([]);
       setAddressSearchError('');
       setIsSearchingAddress(false);
@@ -305,7 +307,7 @@ export default function CheckoutPage() {
     }, 300);
 
     return () => window.clearTimeout(timeoutId);
-  }, [customerInfo.address, orderType]);
+  }, [customerInfo.address, hasTypedAddressQuery, orderType]);
 
   if (authLoading) {
     return (
@@ -332,17 +334,28 @@ export default function CheckoutPage() {
 
   // Guest checkout: show sign-in prompt but allow continuing as guest
 
-  const handleSuggestionSelect = (suggestion) => {
-    updateCustomerAddress(suggestion.fullAddress || suggestion.label, {
-      latitude: suggestion.latitude,
-      longitude: suggestion.longitude,
-    }, {
-      source: 'search_suggestion',
-    });
-    setAddressSuggestions([]);
+  const handleSuggestionSelect = async (suggestion) => {
+    setIsSearchingAddress(true);
     setAddressSearchError('');
-    setLocationStatus('Address found. Confirm the exact pin on the map to continue.');
-    setIsMapPickerOpen(true);
+
+    try {
+      const resolvedSuggestion = await resolveAddressSuggestion(suggestion);
+
+      updateCustomerAddress(resolvedSuggestion.fullAddress || resolvedSuggestion.label, {
+        latitude: resolvedSuggestion.latitude,
+        longitude: resolvedSuggestion.longitude,
+      }, {
+        source: 'search_suggestion',
+      });
+      setAddressSuggestions([]);
+      setHasTypedAddressQuery(false);
+      setLocationStatus('Address found. Confirm the exact pin on the map to continue.');
+      setIsMapPickerOpen(true);
+    } catch {
+      setAddressSearchError('Could not load that address right now.');
+    } finally {
+      setIsSearchingAddress(false);
+    }
   };
 
   const handleUseCurrentLocation = async () => {
@@ -369,6 +382,7 @@ export default function CheckoutPage() {
         accuracy: location.accuracy,
       });
       setAddressSuggestions([]);
+      setHasTypedAddressQuery(false);
       setLocationStatus('Location found. Confirm the exact pin on the map to continue.');
       setIsMapPickerOpen(true);
     } catch (error) {
@@ -640,6 +654,7 @@ export default function CheckoutPage() {
                     value={customerInfo.address}
                     onChange={(event) => {
                       setLocationStatus('');
+                      setHasTypedAddressQuery(true);
                       updateCustomerAddress(event.target.value);
                     }}
                     placeholder="Search preferred location"
