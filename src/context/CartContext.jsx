@@ -537,6 +537,16 @@ export function CartProvider({ children }) {
       return;
     }
 
+    // If scheduling is no longer required (restaurant is now open) but the type was
+    // auto-forced to 'slot' while it was closed, reset back to ASAP.
+    if (!orderingAvailability.requiresScheduling && schedule.type === 'slot') {
+      const slotIsPast = schedule.slot && new Date(schedule.slot) < new Date();
+      if (slotIsPast) {
+        setSchedule({ type: 'asap', slot: '' });
+        return;
+      }
+    }
+
     if (schedule.type === 'slot' && !schedule.slot) {
       setSchedule((currentSchedule) => ({ ...currentSchedule, slot: defaultScheduleSlot }));
     }

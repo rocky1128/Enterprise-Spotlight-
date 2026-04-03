@@ -167,50 +167,52 @@ export default function MenuExperience({ mode = 'menu' }) {
   }, [allItems, category, search]);
 
   return (
-    <div className="overflow-x-hidden bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] pb-6">
-      <div className="mx-auto max-w-6xl px-3 pb-24 pt-0 sm:px-6 sm:pt-6">
+    <div className="bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] pb-6">
+      {/* Sticky filter + search bar — must be a direct child (no overflow-x-hidden parent) */}
+      <div
+        ref={menuSectionRef}
+        style={{ scrollMarginTop: 'var(--site-header-height)' }}
+        className={`sticky top-[var(--site-header-height)] z-[100] bg-white px-4 pb-3 pt-3 transition-shadow duration-200 ${
+          showStickyShadow ? 'shadow-[0_2px_8px_rgba(0,0,0,0.06)]' : ''
+        }`}
+      >
+        <div className="mx-auto max-w-6xl">
+          <CategoryFilter active={category} onChange={setCategory} />
+          <div className="mt-3">
+            <SearchBar
+              value={search}
+              onChange={setSearch}
+              autoFocus={isSearchMode}
+              placeholder="Search menu items"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Scrollable content */}
+      <div className="mx-auto max-w-6xl px-3 pb-24 pt-4 sm:px-6">
         <div className={`grid items-start gap-6 ${hasDesktopCart ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : 'xl:grid-cols-1'}`}>
           <div className="min-w-0">
-            <div
-              ref={menuSectionRef}
-              style={{ scrollMarginTop: 'calc(var(--site-header-height) + 12px)' }}
-              className={`sticky top-[var(--site-header-height)] z-[100] bg-white px-4 pb-3 pt-3 transition-shadow duration-200 ${
-                showStickyShadow ? 'shadow-[0_2px_8px_rgba(0,0,0,0.06)]' : ''
-              }`}
-            >
-              <CategoryFilter active={category} onChange={setCategory} />
-              <div className="mt-3">
-                <SearchBar
-                  value={search}
-                  onChange={setSearch}
-                  autoFocus={isSearchMode}
-                  placeholder="Search menu items"
-                />
+            {filtered.length > 0 ? (
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-3">
+                {filtered.map((item) => (
+                  <MenuCard key={item.name} item={item} />
+                ))}
               </div>
-            </div>
-
-            <div className="mt-4">
-              {filtered.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-3">
-                  {filtered.map((item) => (
-                    <MenuCard key={item.name} item={item} />
-                  ))}
+            ) : (
+              <div className="rounded-[24px] border border-dashed border-ink-200 bg-white px-6 py-16 text-center shadow-card">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-100">
+                  <svg className="h-6 w-6 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                  </svg>
                 </div>
-              ) : (
-                <div className="rounded-[24px] border border-dashed border-ink-200 bg-white px-6 py-16 text-center shadow-card">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-100">
-                    <svg className="h-6 w-6 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                    </svg>
-                  </div>
-                  <h2 className="mt-4 text-lg font-bold text-ink-900">No items matched that search</h2>
-                  <p className="mt-1 text-sm text-ink-500">Try another keyword or switch categories.</p>
-                </div>
-              )}
-
-              <div className="mt-6 xl:hidden">
-                <CartSummaryPanel inline />
+                <h2 className="mt-4 text-lg font-bold text-ink-900">No items matched that search</h2>
+                <p className="mt-1 text-sm text-ink-500">Try another keyword or switch categories.</p>
               </div>
+            )}
+
+            <div className="mt-6 xl:hidden">
+              <CartSummaryPanel inline />
             </div>
           </div>
 
