@@ -48,6 +48,11 @@ function formatOrderShortId(orderId) {
   return String(orderId || '').slice(-6) || '------';
 }
 
+function formatDeliveryProofCode(value) {
+  const digits = `${value || ''}`.replace(/\D/g, '').slice(0, 4);
+  return digits.length === 4 ? digits.split('').join(' ') : '';
+}
+
 export default function TrackPage() {
   const router = useRouter();
   const { isAuthenticated, accessToken } = useAuth();
@@ -349,6 +354,9 @@ export default function TrackPage() {
             const status = getCustomerOrderProgress(effectiveOrder, tracking?.assignment);
             const liveMapUrl = buildLiveMapUrl(tracking?.liveLocation);
             const orderDetailsHref = `/order?id=${order.id}${phoneQuery}`;
+            const deliveryProofCode = !status.isPickupOrder && status.state !== 'delivered'
+              ? formatDeliveryProofCode(effectiveOrder.delivery_proof_code)
+              : '';
 
             return (
               <div
@@ -376,6 +384,12 @@ export default function TrackPage() {
                     )}
                     {tracking?.liveLocation?.updatedAt && (
                       <p className="text-xs text-brand-600 mt-1 font-medium">Live location updated {formatTimeAgo(tracking.liveLocation.updatedAt)}</p>
+                    )}
+                    {deliveryProofCode && (
+                      <div className="mt-2 inline-flex items-center gap-2 rounded-xl border border-brand-100 bg-brand-50 px-2.5 py-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-700">Code</span>
+                        <span className="text-sm font-bold tracking-[0.3em] text-ink-900">{deliveryProofCode}</span>
+                      </div>
                     )}
                   </div>
                   <div className="text-right flex-shrink-0">

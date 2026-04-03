@@ -3,6 +3,10 @@ import { createServerSupabaseClient } from '../../../../../lib/server-supabase';
 
 export const dynamic = 'force-dynamic';
 
+function sanitizeDeliveryProofCode(value) {
+  return `${value || ''}`.replace(/\D/g, '').slice(0, 4);
+}
+
 // GET — fetch a single order + its assignment
 export async function GET(request, { params }) {
   const { id } = params;
@@ -34,7 +38,7 @@ export async function GET(request, { params }) {
 // PATCH — claim, mark picked up, or mark delivered
 export async function PATCH(request, { params }) {
   const { id } = params;
-  const { riderId, action } = await request.json();
+  const { riderId, action, deliveryCode } = await request.json();
 
   if (!riderId || !action) {
     return NextResponse.json({ message: 'riderId and action are required' }, { status: 400 });
@@ -100,15 +104,46 @@ export async function PATCH(request, { params }) {
   }
 
   if (action === 'deliver') {
-    const { data: assignment } = await supabase
-      .from('rider_assignments')
-      .select('id, rider_id')
-      .eq('order_id', id)
-      .eq('rider_id', riderId)
-      .single();
+    const [{ data: assignment }, { data: order }] = await Promise.all([
+      supabase
+        .from('rider_assignments')
+        .select('id, rider_id, status')
+        .eq('order_id', id)
+        .eq('rider_id', riderId)
+        .single(),
+      supabase
+        .from('orders')
+        .select('id, order_type, delivery_proof_code')
+        .eq('id', id)
+        .single(),
+    ]);
 
     if (!assignment) {
       return NextResponse.json({ message: 'Assignment not found' }, { status: 404 });
+    }
+
+    if (!order) {
+      return NextResponse.json({ message: 'Order not found' }, { status: 404 });
+    }
+
+    if (assignment.status !== 'picked_up') {
+      return NextResponse.json({ message: 'Order must be picked up before you can mark it delivered' }, { status: 409 });
+    }
+
+    if (order.order_type !== 'in-person') {
+      const submittedCode = sanitizeDeliveryProofCode(deliveryCode);
+
+      if (!/^\d{4}$/.test(submittedCode)) {
+        return NextResponse.json({ message: 'Enter the customer\'s 4-digit delivery code' }, { status: 400 });
+      }
+
+      if (!order.delivery_proof_code) {
+        return NextResponse.json({ message: 'Delivery code is not available for this order yet' }, { status: 409 });
+      }
+
+      if (submittedCode !== order.delivery_proof_code) {
+        return NextResponse.json({ message: 'That delivery code does not match this order' }, { status: 400 });
+      }
     }
 
     const [assignErr, orderErr] = await Promise.all([
@@ -119,7 +154,7 @@ export async function PATCH(request, { params }) {
         .then(({ error }) => error),
       supabase
         .from('orders')
-        .update({ status: 'delivered', completed_at: now, last_modified: now })
+        .update({ status: 'delivered', completed_at: now, last_modified: now, delivery_proof_verified_at: now })
         .eq('id', id)
         .then(({ error }) => error),
     ]);
