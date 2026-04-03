@@ -14,7 +14,7 @@ export default function AppMain({ children }) {
   const bottomPadding = hidesBottomNav(pathname) ? 'pb-0' : 'pb-20';
 
   return (
-    <main className={`flex-1 overflow-x-hidden ${bottomPadding} md:pb-0`}>
+    <main className={`flex-1 overflow-x-clip ${bottomPadding} md:pb-0`}>
       {children}
     </main>
   );
