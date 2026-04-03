@@ -31,6 +31,11 @@ function formatTimeAgo(dateString) {
   return `${hours}h ago`;
 }
 
+function formatDeliveryProofCode(value) {
+  const digits = `${value || ''}`.replace(/\D/g, '').slice(0, 4);
+  return digits.length === 4 ? digits.split('').join(' ') : '';
+}
+
 const LOW_RATING_THRESHOLD = 3;
 const LOW_RATING_OPTIONS = {
   food: [
@@ -257,6 +262,36 @@ function LiveTrackingCard({ tracking }) {
             Open live map
           </a>
         )}
+      </div>
+    </div>
+  );
+}
+
+function DeliveryProofCard({ code, verified }) {
+  const formattedCode = formatDeliveryProofCode(code);
+
+  if (!formattedCode) {
+    return null;
+  }
+
+  return (
+    <div className={`card p-4 mb-3 ${verified ? 'border border-brand-200/70 bg-brand-50' : ''}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-ink-900">Delivery confirmation code</h3>
+          <p className="mt-0.5 text-xs text-ink-500">
+            {verified
+              ? 'This delivery was completed with your confirmation code.'
+              : 'Share this 4-digit code with the rider only after your order is in your hands.'}
+          </p>
+        </div>
+        {verified && (
+          <span className="badge-success">Verified</span>
+        )}
+      </div>
+
+      <div className="mt-4 rounded-2xl border border-ink-200/70 bg-white px-4 py-4 text-center">
+        <p className="text-3xl font-bold tracking-[0.35em] text-ink-900">{formattedCode}</p>
       </div>
     </div>
   );
@@ -569,6 +604,9 @@ function OrderContent() {
   const shouldShowTracking = !progress.isPickupOrder && progress.state !== 'pending_payment';
   const canRateOrder = progress.state === 'picked_up' || progress.state === 'delivered';
   const canRateRider = canRateOrder && !progress.isPickupOrder && !!tracking?.assignment;
+  const shouldShowDeliveryProof = !progress.isPickupOrder
+    && progress.state !== 'pending_payment'
+    && (progress.state !== 'delivered' || Boolean(order.delivery_proof_verified_at));
 
   const buildRatingsPayload = (nextRatings) => {
     const payload = {};
@@ -784,6 +822,13 @@ function OrderContent() {
             )}
           </div>
         </div>
+      )}
+
+      {shouldShowDeliveryProof && (
+        <DeliveryProofCard
+          code={order.delivery_proof_code}
+          verified={Boolean(order.delivery_proof_verified_at)}
+        />
       )}
 
       {/* Payment pending */}

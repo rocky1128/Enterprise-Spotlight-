@@ -52,6 +52,7 @@ export default function RiderOrderPage() {
   const [assignment, setAssignment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
+  const [deliveryCode, setDeliveryCode] = useState('');
   const [error, setError] = useState('');
 
   const fetchOrder = useCallback(async () => {
@@ -75,6 +76,13 @@ export default function RiderOrderPage() {
 
   const handleAction = async (action) => {
     if (!rider) return;
+    const sanitizedDeliveryCode = deliveryCode.replace(/\D/g, '').slice(0, 4);
+
+    if (action === 'deliver' && sanitizedDeliveryCode.length !== 4) {
+      setError('Enter the 4-digit code from the customer before marking this order delivered.');
+      return;
+    }
+
     setActing(true);
     setError('');
 
@@ -82,7 +90,7 @@ export default function RiderOrderPage() {
       const res = await fetch(`/api/rider/orders/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ riderId: rider.id, action }),
+        body: JSON.stringify({ riderId: rider.id, action, deliveryCode: sanitizedDeliveryCode }),
       });
       const data = await res.json();
 
@@ -128,6 +136,7 @@ export default function RiderOrderPage() {
   const zone = readNoteSegment(order.notes, 'Zone');
   const schedule = readNoteSegment(order.notes, 'Schedule');
   const items = order.items || [];
+  const requiresDeliveryCode = deliveryStatus === 'picked_up' && order.order_type !== 'in-person';
 
   const statusLabels = {
     available: { text: 'Awaiting Rider', bg: 'bg-brand-50 text-brand-700' },
@@ -283,9 +292,29 @@ export default function RiderOrderPage() {
             {error && (
               <p className="text-sm text-red-600 font-medium text-center mb-2">{error}</p>
             )}
+            {requiresDeliveryCode && (
+              <div className="mb-3 rounded-2xl border border-blue-200 bg-blue-50 p-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-700">Delivery code required</p>
+                <p className="mt-1 text-sm text-blue-900">Ask the customer for their 4-digit code before you complete this drop-off.</p>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="Enter 4-digit code"
+                  value={deliveryCode}
+                  onChange={(event) => {
+                    setDeliveryCode(event.target.value.replace(/\D/g, '').slice(0, 4));
+                    if (error) {
+                      setError('');
+                    }
+                  }}
+                  className="mt-3 w-full rounded-2xl border border-blue-200 bg-white px-4 py-3 text-center text-lg font-bold tracking-[0.4em] text-ink-900 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+            )}
             <button
               type="button"
-              disabled={acting}
+              disabled={acting || (requiresDeliveryCode && deliveryCode.length !== 4)}
               onClick={() => handleAction(actionConfig.action)}
               className={`w-full py-4 rounded-2xl text-white font-bold text-base transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 ${actionConfig.color}`}
             >

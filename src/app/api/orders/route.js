@@ -77,6 +77,12 @@ function buildOrderPayload(body) {
     due_amount: null,
     refund_due: null,
     packaging: body.packaging || 'rubber',
+    ...(body.orderType === 'in-person'
+      ? {
+          delivery_proof_code: null,
+          delivery_proof_verified_at: null,
+        }
+      : {}),
   };
 }
 
