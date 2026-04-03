@@ -9,8 +9,6 @@ import { getAllItems, formatPrice } from '../lib/menu-data';
 import { useCart } from '../context/CartContext';
 import { useRoutePrefetch } from '../hooks/useRoutePrefetch';
 
-const DEFAULT_STICKY_BAR_HEIGHT = 116;
-
 function CartSummaryPanel({ inline = false }) {
   const {
     items,
@@ -110,11 +108,11 @@ function CartSummaryPanel({ inline = false }) {
 export default function MenuExperience({ mode = 'menu' }) {
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
-  const [stickyBarHeight, setStickyBarHeight] = useState(DEFAULT_STICKY_BAR_HEIGHT);
   const [showStickyShadow, setShowStickyShadow] = useState(false);
   const menuSectionRef = useRef(null);
-  const stickyBarRef = useRef(null);
-  const { totalItems, total } = useCart();
+  const { totalItems, total, customerInfo, detectedLocation } = useCart();
+
+  const activeDeliveryAddress = customerInfo?.address || detectedLocation?.fullAddress || '';
 
   const allItems = useMemo(() => getAllItems(), []);
   const isSearchMode = mode === 'search';
@@ -127,34 +125,6 @@ export default function MenuExperience({ mode = 'menu' }) {
       menuSectionRef.current?.scrollIntoView({ block: 'start' });
     }
   }, [isSearchMode]);
-
-  useEffect(() => {
-    const stickyBar = stickyBarRef.current;
-    if (!stickyBar) return undefined;
-
-    const updateStickyBarHeight = () => {
-      const nextHeight = Math.ceil(stickyBar.getBoundingClientRect().height);
-      if (nextHeight > 0) {
-        setStickyBarHeight((currentHeight) => (
-          currentHeight === nextHeight ? currentHeight : nextHeight
-        ));
-      }
-    };
-
-    updateStickyBarHeight();
-
-    const resizeObserver = typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(() => updateStickyBarHeight());
-
-    resizeObserver?.observe(stickyBar);
-    window.addEventListener('resize', updateStickyBarHeight);
-
-    return () => {
-      resizeObserver?.disconnect();
-      window.removeEventListener('resize', updateStickyBarHeight);
-    };
-  }, []);
 
   useEffect(() => {
     const updateStickyShadow = () => {
@@ -206,28 +176,31 @@ export default function MenuExperience({ mode = 'menu' }) {
             <div
               ref={menuSectionRef}
               style={{ scrollMarginTop: 'calc(var(--site-header-height) + 12px)' }}
+              className={`sticky top-[var(--site-header-height)] z-[100] bg-white px-4 pb-3 pt-3 transition-shadow duration-200 ${
+                showStickyShadow ? 'shadow-[0_2px_8px_rgba(0,0,0,0.06)]' : ''
+              }`}
             >
-              <div className="sticky top-[var(--site-header-height)] z-[100] h-0">
-                <div
-                  ref={stickyBarRef}
-                  className={`space-y-3 bg-white px-4 py-3 transition-shadow duration-200 ${
-                    showStickyShadow
-                      ? 'shadow-[0_2px_8px_rgba(0,0,0,0.06)]'
-                      : ''
-                  }`}
-                >
-                  <SearchBar
-                    value={search}
-                    onChange={setSearch}
-                    autoFocus={isSearchMode}
-                    placeholder="Search menu items"
-                  />
-                  <CategoryFilter active={category} onChange={setCategory} />
-                </div>
+              <CategoryFilter active={category} onChange={setCategory} />
+              <div className="mt-3">
+                <SearchBar
+                  value={search}
+                  onChange={setSearch}
+                  autoFocus={isSearchMode}
+                  placeholder="Search menu items"
+                />
               </div>
+              {activeDeliveryAddress && (
+                <div className="mt-2 flex items-center gap-1.5 md:hidden">
+                  <svg className="h-3.5 w-3.5 shrink-0 text-brand-500" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
+                  </svg>
+                  <span className="truncate text-xs font-medium text-ink-500">{activeDeliveryAddress}</span>
+                </div>
+              )}
             </div>
 
-            <div style={{ paddingTop: `${stickyBarHeight + 16}px` }}>
+            <div className="mt-4">
               {filtered.length > 0 ? (
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-3">
                   {filtered.map((item) => (
