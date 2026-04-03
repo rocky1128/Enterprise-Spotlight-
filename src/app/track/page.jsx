@@ -380,7 +380,16 @@ export default function TrackPage() {
                     </p>
                     <p className="text-2xs text-ink-400 mt-1">{time}</p>
                     {tracking?.rider?.name && (
-                      <p className="text-xs text-ink-500 mt-2">Rider: {tracking.rider.name}</p>
+                      <div className="flex items-center gap-1.5 mt-2">
+                        {tracking.rider.avatarUrl ? (
+                          <img src={tracking.rider.avatarUrl} alt={tracking.rider.name} className="w-5 h-5 rounded-full object-cover shrink-0" />
+                        ) : (
+                          <div className="w-5 h-5 rounded-full bg-brand-100 flex items-center justify-center shrink-0">
+                            <span className="text-[9px] font-bold text-brand-700">{tracking.rider.name[0].toUpperCase()}</span>
+                          </div>
+                        )}
+                        <p className="text-xs text-ink-500">Rider: {tracking.rider.name}</p>
+                      </div>
                     )}
                     {tracking?.liveLocation?.updatedAt && (
                       <p className="text-xs text-brand-600 mt-1 font-medium">Live location updated {formatTimeAgo(tracking.liveLocation.updatedAt)}</p>
