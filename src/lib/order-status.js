@@ -91,18 +91,24 @@ function matchesAlias(normalizedStatus, aliases) {
   return aliases.includes(normalizedStatus);
 }
 
+function getSafeOrder(order) {
+  return order && typeof order === 'object' ? order : {};
+}
+
 function isPickupOrder(order = {}) {
-  const normalizedStatus = normalizeRawStatus(order.status);
-  return order.order_type === 'in-person'
+  const safeOrder = getSafeOrder(order);
+  const normalizedStatus = normalizeRawStatus(safeOrder.status);
+  return safeOrder.order_type === 'in-person'
     || normalizedStatus.includes('pickup')
     || normalizedStatus.includes('collect');
 }
 
 export function normalizeOrderStatus(order = {}) {
-  const normalizedStatus = normalizeRawStatus(order.status);
-  const pickupOrder = isPickupOrder(order);
+  const safeOrder = getSafeOrder(order);
+  const normalizedStatus = normalizeRawStatus(safeOrder.status);
+  const pickupOrder = isPickupOrder(safeOrder);
 
-  if (order.completed_at) {
+  if (safeOrder.completed_at) {
     return pickupOrder ? 'picked_up' : 'delivered';
   }
 
@@ -122,7 +128,7 @@ export function normalizeOrderStatus(order = {}) {
     return 'dispatched';
   }
 
-  if (order.ready_at) {
+  if (safeOrder.ready_at) {
     return 'ready';
   }
 
@@ -130,7 +136,7 @@ export function normalizeOrderStatus(order = {}) {
     return 'ready';
   }
 
-  if (order.paid_at || Number(order.payment_amount) > 0) {
+  if (safeOrder.paid_at || Number(safeOrder.payment_amount) > 0) {
     return 'paid';
   }
 
@@ -142,12 +148,12 @@ export function normalizeOrderStatus(order = {}) {
 }
 
 export function normalizeOrder(order) {
-  if (!order) return order;
+  const safeOrder = getSafeOrder(order);
 
   return {
-    ...order,
-    raw_status: order.status,
-    status: normalizeOrderStatus(order),
+    ...safeOrder,
+    raw_status: safeOrder.status ?? null,
+    status: normalizeOrderStatus(safeOrder),
   };
 }
 

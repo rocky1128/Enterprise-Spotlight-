@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { buildDeliveryQuoteFromDistance, calculateDistanceKm } from '../lib/delivery';
+import { detectCurrentLocationAddress } from '../lib/current-location';
+import { searchAddressSuggestions } from '../lib/geocoding';
 
 const KITCHEN = {
   latitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LATITUDE) || 5.636,
@@ -12,136 +14,143 @@ const KITCHEN = {
 function calcDeliveryFeeFromCoords(lat, lng) {
   const km = calculateDistanceKm(KITCHEN, { latitude: lat, longitude: lng });
   if (km === null) return null;
-  // Apply 1.3x road-distance factor
   return buildDeliveryQuoteFromDistance(km * 1.3);
 }
 
 export default function GooglePlacesModal({ isOpen, onClose }) {
   const { customerInfo, updateCustomerAddress } = useCart();
-  const inputRef = useRef(null);
-  const autocompleteRef = useRef(null);
-  const scriptLoadedRef = useRef(false);
+  const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const [searchError, setSearchError] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
   const [isLocating, setIsLocating] = useState(false);
-  const [preview, setPreview] = useState(null); // { address, fee, label }
+  const [preview, setPreview] = useState(null);
 
   useEffect(() => {
     if (!isOpen) {
+      setQuery('');
       setStatus('');
+      setSearchError('');
+      setSuggestions([]);
       setPreview(null);
       return;
     }
 
-    if (scriptLoadedRef.current && window.google) {
-      initAutocomplete();
-      return;
+    setQuery(customerInfo?.address || '');
+    setStatus('');
+    setSearchError('');
+    setSuggestions([]);
+    setPreview(null);
+  }, [customerInfo?.address, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
     }
 
-    const existingScript = document.querySelector('[data-komis-places]');
-    if (existingScript) {
-      existingScript.addEventListener('load', initAutocomplete);
-      return;
+    const trimmedQuery = query.trim();
+
+    if (trimmedQuery.length < 3) {
+      setIsSearching(false);
+      setSuggestions([]);
+      setSearchError('');
+      return undefined;
     }
 
-    const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
-    if (!key) {
-      setStatus('Google Maps key not configured.');
-      return;
-    }
+    let cancelled = false;
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        setIsSearching(true);
+        setSearchError('');
+        const results = await searchAddressSuggestions(trimmedQuery);
 
-    const script = document.createElement('script');
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${key}&libraries=places`;
-    script.async = true;
-    script.dataset.komisPlaces = '1';
-    script.onload = () => {
-      scriptLoadedRef.current = true;
-      initAutocomplete();
-    };
-    script.onerror = () => setStatus('Could not load Google Maps. Check your API key.');
-    document.head.appendChild(script);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+        if (cancelled) return;
 
-  function initAutocomplete() {
-    if (!inputRef.current || !window.google?.maps?.places) return;
+        setSuggestions(results);
 
-    autocompleteRef.current = new window.google.maps.places.Autocomplete(inputRef.current, {
-      componentRestrictions: { country: 'gh' },
-      types: ['geocode', 'establishment'],
-      bounds: new window.google.maps.LatLngBounds(
-        new window.google.maps.LatLng(5.45, -0.35),
-        new window.google.maps.LatLng(5.75, -0.05),
-      ),
-      strictBounds: false,
-    });
-
-    autocompleteRef.current.addListener('place_changed', () => {
-      const place = autocompleteRef.current.getPlace();
-
-      if (!place.geometry?.location) {
-        setStatus('Location not found. Try a more specific search.');
-        return;
+        if (results.length === 0) {
+          setSearchError('No matching addresses found. Try a nearby landmark or area name.');
+        }
+      } catch {
+        if (!cancelled) {
+          setSuggestions([]);
+          setSearchError('Could not load address suggestions right now.');
+        }
+      } finally {
+        if (!cancelled) {
+          setIsSearching(false);
+        }
       }
+    }, 250);
 
-      const lat = place.geometry.location.lat();
-      const lng = place.geometry.location.lng();
-      const address = place.formatted_address || place.name;
-      const quote = calcDeliveryFeeFromCoords(lat, lng);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [isOpen, query]);
 
-      setPreview({
-        address,
-        lat,
-        lng,
-        fee: quote?.fee ?? null,
-        label: quote?.label ?? '',
-      });
-      setStatus('');
+  function selectSuggestion(suggestion) {
+    if (!suggestion) return;
+
+    const address = suggestion.fullAddress || suggestion.label;
+    const quote = calcDeliveryFeeFromCoords(suggestion.latitude, suggestion.longitude);
+
+    setQuery(address);
+    setPreview({
+      address,
+      lat: suggestion.latitude,
+      lng: suggestion.longitude,
+      fee: quote?.fee ?? null,
+      label: quote?.label ?? '',
     });
+    setStatus('');
+    setSearchError('');
+    setSuggestions([]);
   }
 
   function confirmSelection() {
     if (!preview) return;
+
     updateCustomerAddress(preview.address, {
       latitude: preview.lat,
       longitude: preview.lng,
-    }, { confirmed: true, source: 'google_places' });
+    }, { confirmed: true, source: 'address_search' });
+
     onClose();
   }
 
   async function useCurrentLocation() {
     setIsLocating(true);
-    setStatus('Getting your location...');
+    setStatus('Finding your location...');
+    setSearchError('');
     setPreview(null);
 
     try {
-      const pos = await new Promise((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 15000,
-        }),
-      );
+      const location = await detectCurrentLocationAddress({
+        targetAccuracy: 50,
+        minimumAcceptedAccuracy: 200,
+        timeoutMs: 15000,
+        onProgress: ({ accuracy }) => {
+          setStatus(accuracy <= 50 ? 'Finalizing your location...' : `Improving accuracy (${accuracy}m)...`);
+        },
+      });
 
-      const { latitude: lat, longitude: lng } = pos.coords;
-      const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
-      let address = 'Current location';
+      const address = location.fullAddress || location.label || 'Current location';
+      const quote = calcDeliveryFeeFromCoords(location.latitude, location.longitude);
 
-      if (key) {
-        try {
-          const res = await fetch(
-            `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${key}`,
-          );
-          const data = await res.json();
-          address = data.results?.[0]?.formatted_address || address;
-        } catch {
-          // fallback to generic label
-        }
-      }
-
-      const quote = calcDeliveryFeeFromCoords(lat, lng);
-      setPreview({ address, lat, lng, fee: quote?.fee ?? null, label: quote?.label ?? '' });
+      setQuery(address);
+      setSuggestions([]);
+      setPreview({
+        address,
+        lat: location.latitude,
+        lng: location.longitude,
+        fee: quote?.fee ?? null,
+        label: quote?.label ?? '',
+      });
       setStatus('');
-    } catch {
-      setStatus('Could not get location. Please search manually.');
+    } catch (error) {
+      setStatus(error?.message || 'Could not get location. Please search manually.');
     } finally {
       setIsLocating(false);
     }
@@ -155,16 +164,14 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
       onClick={onClose}
     >
       <div
-        className="w-full bg-white md:max-w-[480px] md:rounded-3xl rounded-t-3xl px-5 py-6 pb-10 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        className="w-full rounded-t-3xl bg-white px-5 py-6 pb-10 shadow-2xl md:max-w-[480px] md:rounded-3xl"
+        onClick={(event) => event.stopPropagation()}
       >
-        {/* Handle */}
         <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-ink-200 md:hidden" />
 
         <h2 className="text-lg font-bold text-ink-900">Set delivery location</h2>
-        <p className="mt-1 text-sm text-ink-500">We&apos;ll calculate your delivery fee from Komis</p>
+        <p className="mt-1 text-sm text-ink-500">Search for your address and we&apos;ll estimate the delivery fee.</p>
 
-        {/* Search input */}
         <div className="relative mt-4">
           <div className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2">
             <svg className="h-4 w-4 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -172,24 +179,48 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
             </svg>
           </div>
           <input
-            ref={inputRef}
             type="text"
-            placeholder="Search area, street or landmark…"
-            defaultValue={customerInfo?.address || ''}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPreview(null);
+              setStatus('');
+              setSearchError('');
+            }}
+            placeholder="Search area, street or landmark..."
             className="w-full rounded-2xl border border-ink-200 bg-surface-50 py-3.5 pl-10 pr-4 text-sm text-ink-900 placeholder-ink-400 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
           />
         </div>
 
         {status && <p className="mt-2 text-xs font-medium text-brand-600">{status}</p>}
+        {!status && searchError && <p className="mt-2 text-xs font-medium text-brand-600">{searchError}</p>}
 
-        {/* Delivery fee preview */}
+        {!preview && (isSearching || suggestions.length > 0) && (
+          <div className="mt-3 overflow-hidden rounded-2xl border border-ink-100 bg-white">
+            {isSearching && (
+              <div className="px-4 py-3 text-sm text-ink-500">Searching addresses...</div>
+            )}
+            {!isSearching && suggestions.map((suggestion) => (
+              <button
+                key={suggestion.id}
+                type="button"
+                onClick={() => selectSuggestion(suggestion)}
+                className="flex w-full flex-col gap-0.5 border-t border-ink-100 px-4 py-3 text-left first:border-t-0 hover:bg-surface-50"
+              >
+                <span className="text-sm font-semibold text-ink-900">{suggestion.label}</span>
+                <span className="text-xs text-ink-500">{suggestion.fullAddress}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {preview && (
           <div className="mt-3 rounded-2xl border border-brand-100 bg-brand-50 px-4 py-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Selected location</p>
-            <p className="mt-1 text-sm font-medium text-ink-900 line-clamp-2">{preview.address}</p>
+            <p className="mt-1 line-clamp-2 text-sm font-medium text-ink-900">{preview.address}</p>
             {preview.fee !== null && (
               <p className="mt-1 text-sm font-semibold text-brand-600">
-                Delivery fee: GH₵ {preview.fee} &middot; {preview.label}
+                Delivery fee: GHS {preview.fee} &middot; {preview.label}
               </p>
             )}
             <button
@@ -202,7 +233,6 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
           </div>
         )}
 
-        {/* Current location button */}
         <button
           type="button"
           onClick={useCurrentLocation}
@@ -214,7 +244,7 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
               <circle cx="12" cy="12" r="3" />
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 2v3M12 19v3M2 12h3M19 12h3" />
             </svg>
-            {isLocating ? 'Locating…' : 'Use my current location'}
+            {isLocating ? 'Locating...' : 'Use my current location'}
           </span>
           {!isLocating && (
             <svg className="h-4 w-4 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -223,7 +253,6 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
           )}
         </button>
 
-        {/* Current saved location */}
         {customerInfo?.address && !preview && (
           <div className="mt-3 rounded-2xl border border-ink-100 bg-surface-50 px-4 py-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Current location</p>
