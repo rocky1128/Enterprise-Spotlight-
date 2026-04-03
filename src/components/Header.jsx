@@ -83,10 +83,10 @@ export default function Header() {
     setDetectedLocation,
     restaurantLocation,
   } = useCart();
+
   const { isAuthenticated, profile } = useAuth();
   const pathname = usePathname();
   const [isLocationMenuOpen, setIsLocationMenuOpen] = useState(false);
-  const [isLocationSheetOpen, setIsLocationSheetOpen] = useState(false);
   const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
   const [isPlacesModalOpen, setIsPlacesModalOpen] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
@@ -158,7 +158,6 @@ export default function Header() {
       });
       setLocationStatus('Location updated');
       setIsLocationMenuOpen(false);
-      setIsLocationSheetOpen(false);
     } catch (error) {
       setLocationError(error.message || 'We could not detect your location.');
       setLocationStatus('');
@@ -169,7 +168,6 @@ export default function Header() {
 
   const handleOpenMapPicker = () => {
     setIsLocationMenuOpen(false);
-    setIsLocationSheetOpen(false);
     setIsMapPickerOpen(true);
   };
 
@@ -178,23 +176,54 @@ export default function Header() {
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-ink-200/70 bg-white/95 backdrop-blur-md shadow-header">
-        <div className="mx-auto flex h-[var(--site-header-height)] max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
-          <Link href="/" className="group flex min-w-0 items-center gap-2 sm:gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl shrink-0 ring-1 ring-black/[0.04]">
-              <Image
-                src="/images/komis.png"
-                alt="Komis Kenkey logo"
-                width={36}
-                height={36}
-                className="h-full w-full object-contain"
-                priority
-              />
-            </div>
-            <span className="max-w-[118px] truncate text-sm font-bold tracking-tight text-ink-900 transition-colors group-hover:text-brand-600 sm:max-w-none sm:text-md">
-              Komis Kenkey
-            </span>
-          </Link>
+        <div className="mx-auto flex h-[var(--site-header-height)] max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
 
+          {/* Left: logo + (mobile: location button | desktop: brand name) */}
+          <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
+            <Link href="/" className="shrink-0">
+              <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl ring-1 ring-black/[0.04]">
+                <Image
+                  src="/images/komis.png"
+                  alt="Komis Kenkey logo"
+                  width={36}
+                  height={36}
+                  className="h-full w-full object-contain"
+                  priority
+                />
+              </div>
+            </Link>
+
+            {/* Desktop: brand name */}
+            <Link
+              href="/"
+              className="hidden text-sm font-bold tracking-tight text-ink-900 transition-colors hover:text-brand-600 md:block md:text-md"
+            >
+              Komis Kenkey
+            </Link>
+
+            {/* Mobile: location button — opens GooglePlacesModal directly */}
+            <button
+              type="button"
+              onClick={() => {
+                setLocationError('');
+                setLocationStatus('');
+                setIsPlacesModalOpen(true);
+              }}
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-ink-200 bg-[#f6f4f1] px-2.5 py-2 text-left transition-colors active:bg-[#efebe6] md:hidden"
+              aria-label="Update delivery location"
+            >
+              <svg className="h-3.5 w-3.5 shrink-0 text-[#D93025]" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
+              </svg>
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-700">{locationLabel}</span>
+              <svg className="h-3.5 w-3.5 shrink-0 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 9l-7.5 7.5L4.5 9" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Desktop: nav links */}
           <nav className="hidden flex-1 items-center justify-center gap-1 md:flex">
             {navLinks.map((link) => {
               const isActive = link.href === '/'
@@ -219,19 +248,14 @@ export default function Header() {
             })}
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Desktop: right controls (location, cart, profile) */}
+          <div className="hidden items-center gap-1.5 md:flex sm:gap-2">
             <div ref={locationMenuRef} className="relative">
               <button
                 type="button"
                 onClick={() => {
                   setLocationError('');
                   setLocationStatus('');
-
-                  if (window.innerWidth < 768) {
-                    setIsLocationSheetOpen(true);
-                    return;
-                  }
-
                   setIsLocationMenuOpen((current) => !current);
                 }}
                 className="inline-flex h-10 items-center gap-2 rounded-full border border-ink-200 bg-[#f6f4f1] px-2.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-[#efebe6] sm:px-3"
@@ -241,15 +265,15 @@ export default function Header() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
                 </svg>
-                <span className="hidden max-w-[150px] truncate md:block">{locationLabel}</span>
-                <svg className="hidden h-4 w-4 text-ink-400 md:block" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <span className="max-w-[150px] truncate">{locationLabel}</span>
+                <svg className="h-4 w-4 text-ink-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 9l-7.5 7.5L4.5 9" />
                 </svg>
               </button>
 
               {isLocationMenuOpen && (
                 <div
-                  className="fixed right-4 z-[9999] w-[280px] rounded-2xl border border-ink-200 bg-white p-4 shadow-float sm:absolute sm:right-0 sm:w-[260px]"
+                  className="absolute right-0 z-[9999] w-[260px] rounded-2xl border border-ink-200 bg-white p-4 shadow-float"
                   style={{ top: locationMenuRef.current ? locationMenuRef.current.getBoundingClientRect().bottom + 8 + 'px' : '68px' }}
                 >
                   <p className="px-1 text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Delivery location</p>
@@ -322,7 +346,7 @@ export default function Header() {
                     {(profile?.full_name || 'U')[0].toUpperCase()}
                   </span>
                 </div>
-                <span className="hidden max-w-[80px] truncate text-xs font-semibold text-ink-900 sm:block">
+                <span className="max-w-[80px] truncate text-xs font-semibold text-ink-900">
                   {profile?.full_name?.split(' ')[0] || 'Account'}
                 </span>
               </Link>
@@ -337,21 +361,6 @@ export default function Header() {
           </div>
         </div>
       </header>
-
-      {isLocationSheetOpen && (
-        <LocationActionSheet
-          onClose={() => setIsLocationSheetOpen(false)}
-          onUseCurrentLocation={handleUseCurrentLocation}
-          onOpenMap={handleOpenMapPicker}
-          onSearchAddress={() => {
-            setIsLocationSheetOpen(false);
-            setIsPlacesModalOpen(true);
-          }}
-          isLocating={isLocating}
-          locationStatus={locationStatus}
-          locationError={locationError}
-        />
-      )}
 
       {isMapPickerOpen && (
         <LocationMapPicker
