@@ -100,7 +100,9 @@ export async function PATCH(request, { params }) {
   }
 
   const body = await request.json();
-  const foodRating = Number(body.foodRating);
+  const hasFoodRating = body.foodRating !== undefined && body.foodRating !== null && `${body.foodRating}` !== '';
+  const hasRiderRating = body.riderRating !== undefined && body.riderRating !== null && `${body.riderRating}` !== '';
+  const foodRating = hasFoodRating ? Number(body.foodRating) : null;
   const isPickupOrder = order.order_type === 'in-person';
 
   if (!['picked_up', 'delivered'].includes(order.status)) {
@@ -110,7 +112,14 @@ export async function PATCH(request, { params }) {
     );
   }
 
-  if (!isValidRating(foodRating)) {
+  if (!hasFoodRating && !hasRiderRating) {
+    return NextResponse.json(
+      { message: 'Choose at least one rating to save.' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  if (hasFoodRating && !isValidRating(foodRating)) {
     return NextResponse.json(
       { message: 'Food rating must be between 1 and 5 stars.' },
       { status: 400, headers: NO_STORE_HEADERS },
@@ -118,23 +127,38 @@ export async function PATCH(request, { params }) {
   }
 
   const assignment = isPickupOrder ? null : await loadLatestAssignment(params.id);
-  const riderRating = assignment ? Number(body.riderRating) : null;
+  const riderRating = assignment && hasRiderRating ? Number(body.riderRating) : null;
 
-  if (assignment && !isValidRating(riderRating)) {
+  if (hasRiderRating && !assignment) {
+    return NextResponse.json(
+      { message: 'Rider rating is only available for delivery orders.' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  if (assignment && hasRiderRating && !isValidRating(riderRating)) {
     return NextResponse.json(
       { message: 'Rider rating must be between 1 and 5 stars.' },
       { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
+  const updates = {
+    rated_at: new Date().toISOString(),
+  };
+
+  if (hasFoodRating) {
+    updates.food_rating = foodRating;
+  }
+
+  if (assignment && hasRiderRating) {
+    updates.rider_rating = riderRating;
+  }
+
   const supabase = createServerSupabaseClient();
   const { data, error } = await supabase
     .from('orders')
-    .update({
-      food_rating: foodRating,
-      rider_rating: assignment ? riderRating : null,
-      rated_at: new Date().toISOString(),
-    })
+    .update(updates)
     .eq('id', params.id)
     .select('*')
     .single();

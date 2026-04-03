@@ -254,11 +254,10 @@ function OrderContent() {
   const [isRetrying, setIsRetrying] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState('');
   const [ratings, setRatings] = useState({ food: 0, rider: 0 });
-  const [ratingsSaving, setRatingsSaving] = useState(false);
-  const [ratingsMessage, setRatingsMessage] = useState('');
-  const [ratingsMessageTone, setRatingsMessageTone] = useState('success');
   const [ratingsDirty, setRatingsDirty] = useState(false);
   const ratingsOrderIdRef = useRef('');
+  const ratingsSaveInFlightRef = useRef(false);
+  const queuedRatingsRef = useRef(null);
 
   useRoutePrefetch(['/menu', '/track', '/cart']);
 
@@ -393,6 +392,8 @@ function OrderContent() {
 
     if (isNewOrder || !ratingsDirty) {
       ratingsOrderIdRef.current = order.id;
+      queuedRatingsRef.current = null;
+      ratingsSaveInFlightRef.current = false;
       setRatings(nextRatings);
       setRatingsDirty(false);
     }
@@ -455,25 +456,37 @@ function OrderContent() {
   const shouldShowTracking = !progress.isPickupOrder && progress.state !== 'pending_payment';
   const canRateOrder = progress.state === 'picked_up' || progress.state === 'delivered';
   const canRateRider = canRateOrder && !progress.isPickupOrder && !!tracking?.assignment;
-  const savedFoodRating = Number(order?.food_rating) || 0;
-  const savedRiderRating = Number(order?.rider_rating) || 0;
-  const ratingsSaved = savedFoodRating > 0 && (!canRateRider || savedRiderRating > 0);
-  const ratingsReady = ratings.food > 0 && (!canRateRider || ratings.rider > 0);
 
-  const handleRatingsSubmit = async () => {
-    if (!order || !ratingsReady || ratingsSaving) return;
+  const buildRatingsPayload = (nextRatings) => {
+    const payload = {};
 
-    setRatingsSaving(true);
-    setRatingsMessage('');
-    setRatingsMessageTone('success');
+    if (Number.isInteger(nextRatings.food) && nextRatings.food >= 1 && nextRatings.food <= 5) {
+      payload.foodRating = nextRatings.food;
+    }
+
+    if (canRateRider && Number.isInteger(nextRatings.rider) && nextRatings.rider >= 1 && nextRatings.rider <= 5) {
+      payload.riderRating = nextRatings.rider;
+    }
+
+    return payload;
+  };
+
+  const flushQueuedRatings = async () => {
+    if (ratingsSaveInFlightRef.current || !order?.id) return;
+
+    const nextRatings = queuedRatingsRef.current;
+    if (!nextRatings) return;
+
+    const payload = buildRatingsPayload(nextRatings);
+    if (!Object.keys(payload).length) return;
+
+    queuedRatingsRef.current = null;
+    ratingsSaveInFlightRef.current = true;
 
     try {
       const updatedOrder = await submitOrderRatings(
         order.id,
-        {
-          foodRating: ratings.food,
-          ...(canRateRider ? { riderRating: ratings.rider } : {}),
-        },
+        payload,
         {
           accessToken,
           phone: guestPhone,
@@ -492,16 +505,34 @@ function OrderContent() {
         ));
       }
 
-      setRatingsDirty(false);
-      setRatingsMessageTone('success');
-      setRatingsMessage(ratingsSaved ? 'Your ratings have been updated.' : 'Thanks for rating your order.');
-      showToast('Thanks for sharing your ratings.', 'success');
+      if (!queuedRatingsRef.current) {
+        setRatingsDirty(false);
+      }
     } catch (error) {
-      setRatingsMessageTone('error');
-      setRatingsMessage(error.message || 'Could not save your ratings right now.');
+      queuedRatingsRef.current = null;
+      setRatings({
+        food: Number(order?.food_rating) || 0,
+        rider: Number(order?.rider_rating) || 0,
+      });
+      setRatingsDirty(false);
+      showToast(error.message || 'Could not save your rating right now.', 'error');
     } finally {
-      setRatingsSaving(false);
+      ratingsSaveInFlightRef.current = false;
+      if (queuedRatingsRef.current) {
+        flushQueuedRatings();
+      }
     }
+  };
+
+  const handleRatingChange = (field, value) => {
+    if (!order) return;
+    if (!ratingsDirty && ratings[field] === value) return;
+
+    const nextRatings = { ...ratings, [field]: value };
+    queuedRatingsRef.current = nextRatings;
+    setRatings(nextRatings);
+    setRatingsDirty(true);
+    flushQueuedRatings();
   };
 
   if (loading) {
@@ -661,29 +692,14 @@ function OrderContent() {
 
       {canRateOrder && (
         <div className="card p-4 mb-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold text-ink-900">Rate your order</h3>
-              <p className="mt-1 text-xs text-ink-500">
-                {canRateRider
-                  ? 'Rate the food and the rider separately.'
-                  : 'Tell us how the food was.'}
-              </p>
-            </div>
-            {ratingsSaved && (
-              <span className="badge-success">Saved</span>
-            )}
-          </div>
+          <h3 className="text-sm font-semibold text-ink-900">Rate your order</h3>
 
           <div className="mt-4 space-y-3">
             <RatingSelector
               title="Food rating"
               subtitle="How was the meal?"
               value={ratings.food}
-              onChange={(value) => {
-                setRatingsDirty(true);
-                setRatings((current) => ({ ...current, food: value }));
-              }}
+              onChange={(value) => handleRatingChange('food', value)}
             />
 
             {canRateRider && (
@@ -691,28 +707,10 @@ function OrderContent() {
                 title="Rider rating"
                 subtitle={tracking?.rider?.name ? `How was ${tracking.rider.name}?` : 'How was the delivery rider?'}
                 value={ratings.rider}
-                onChange={(value) => {
-                  setRatingsDirty(true);
-                  setRatings((current) => ({ ...current, rider: value }));
-                }}
+                onChange={(value) => handleRatingChange('rider', value)}
               />
             )}
           </div>
-
-          {ratingsMessage && (
-            <div className={`mt-4 ${ratingsMessageTone === 'error' ? 'alert-error' : 'alert-success'}`}>
-              {ratingsMessage}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={handleRatingsSubmit}
-            disabled={!ratingsReady || ratingsSaving}
-            className="btn-green mt-4 w-full disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {ratingsSaving ? 'Saving ratings...' : ratingsSaved ? 'Update ratings' : 'Save ratings'}
-          </button>
         </div>
       )}
 
