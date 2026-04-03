@@ -126,16 +126,7 @@ export default function MenuExperience({ mode = 'menu' }) {
 
   useEffect(() => {
     const updateStickyShadow = () => {
-      const menuSectionTop = menuSectionRef.current?.getBoundingClientRect().top;
-      if (typeof menuSectionTop !== 'number') return;
-
-      const headerHeightValue = getComputedStyle(document.documentElement)
-        .getPropertyValue('--site-header-height')
-        .trim();
-      const parsedHeaderHeight = Number.parseFloat(headerHeightValue);
-      const headerHeight = Number.isNaN(parsedHeaderHeight) ? 60 : parsedHeaderHeight;
-
-      setShowStickyShadow(menuSectionTop < headerHeight);
+      setShowStickyShadow(window.scrollY > 0);
     };
 
     updateStickyShadow();
@@ -172,7 +163,7 @@ export default function MenuExperience({ mode = 'menu' }) {
       <div
         ref={menuSectionRef}
         style={{ scrollMarginTop: 'var(--site-header-height)' }}
-        className={`sticky top-[var(--site-header-height)] z-[100] bg-white px-4 pb-3 pt-3 transition-shadow duration-200 ${
+        className={`sticky top-[var(--site-header-height)] z-[100] bg-white px-4 pb-3 pt-2 border-b border-ink-200/70 transition-shadow duration-200 ${
           showStickyShadow ? 'shadow-[0_2px_8px_rgba(0,0,0,0.06)]' : ''
         }`}
       >
