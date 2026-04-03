@@ -247,7 +247,18 @@ function LiveTrackingCard({ tracking }) {
 
       <div className="mt-3 space-y-2 text-sm text-ink-600">
         <p className="font-medium text-ink-900">{riderStatus}</p>
-        {tracking.rider?.name && <p>Rider: {tracking.rider.name}</p>}
+        {tracking.rider?.name && (
+          <div className="flex items-center gap-2">
+            {tracking.rider.avatarUrl ? (
+              <img src={tracking.rider.avatarUrl} alt={tracking.rider.name} className="w-6 h-6 rounded-full object-cover shrink-0" />
+            ) : (
+              <div className="w-6 h-6 rounded-full bg-brand-100 flex items-center justify-center shrink-0">
+                <span className="text-[10px] font-bold text-brand-700">{tracking.rider.name[0].toUpperCase()}</span>
+              </div>
+            )}
+            <span>{tracking.rider.name}</span>
+          </div>
+        )}
         {tracking.liveLocation?.updatedAt && <p>Last location update: {formatTimeAgo(tracking.liveLocation.updatedAt)}</p>}
       </div>
       
@@ -795,19 +806,36 @@ function OrderContent() {
       {shouldShowTracking && tracking?.assignment && (
         <div className="card p-4 mb-3">
           <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-ink-900">
-                {tracking.assignment?.status === 'picked_up' || order.status === 'dispatched'
-                  ? 'Rider is on the way'
-                  : tracking.assignment?.status === 'arrived_at_restaurant'
-                    ? 'Rider has arrived at Komis'
-                    : tracking.assignment?.status === 'accepted'
-                      ? 'Rider accepted your order'
-                      : 'Rider assigned to your order'}
-              </p>
-              {tracking.rider?.name && (
-                <p className="text-sm text-ink-500 mt-0.5">{tracking.rider.name}</p>
+            <div className="flex items-center gap-3 min-w-0">
+              {tracking.rider && (
+                tracking.rider.avatarUrl ? (
+                  <img
+                    src={tracking.rider.avatarUrl}
+                    alt={tracking.rider.name}
+                    className="w-11 h-11 rounded-full object-cover shrink-0 ring-2 ring-ink-100"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-full bg-brand-100 flex items-center justify-center shrink-0 ring-2 ring-ink-100">
+                    <span className="text-sm font-bold text-brand-700">
+                      {(tracking.rider.name || 'R')[0].toUpperCase()}
+                    </span>
+                  </div>
+                )
               )}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-ink-900">
+                  {tracking.assignment?.status === 'picked_up' || order.status === 'dispatched'
+                    ? 'Rider is on the way'
+                    : tracking.assignment?.status === 'arrived_at_restaurant'
+                      ? 'Rider has arrived at Komis'
+                      : tracking.assignment?.status === 'accepted'
+                        ? 'Rider accepted your order'
+                        : 'Rider assigned to your order'}
+                </p>
+                {tracking.rider?.name && (
+                  <p className="text-sm text-ink-500 mt-0.5">{tracking.rider.name}</p>
+                )}
+              </div>
             </div>
             {tracking.rider?.phone && (
               <a

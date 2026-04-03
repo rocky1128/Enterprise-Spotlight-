@@ -19,7 +19,7 @@ const navItems = [
     href: '/menu',
     label: 'Menu',
     icon: (active) => (
-      <svg className="w-[22px] h-[22px]" fill={active ? 'currentColor' : 'none'} viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.7} stroke="currentColor">
+      <svg className="w-[22px] h-[22px]" fill="none" viewBox="0 0 24 24" strokeWidth={active ? 2.5 : 1.7} stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 5.25h16.5M3.75 12h16.5M3.75 18.75h16.5" />
       </svg>
     ),
