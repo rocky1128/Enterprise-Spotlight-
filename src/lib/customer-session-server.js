@@ -1,12 +1,20 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { CUSTOMER_SESSION_PREFIX, extractCustomerIdFromSessionToken } from './customer-session';
+import { CUSTOMER_SESSION_PREFIX } from './customer-session';
 
 const SESSION_SEPARATOR = '.';
-const TOKEN_SECRET = process.env.SESSION_TOKEN_SECRET || process.env.PAYSTACK_SECRET_KEY || 'komis-session-fallback-key';
 const TOKEN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
+function getTokenSecret() {
+  return process.env.SESSION_TOKEN_SECRET || process.env.PAYSTACK_SECRET_KEY || '';
+}
+
 function generateSignature(payload) {
-  return createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex');
+  const tokenSecret = getTokenSecret();
+  if (!tokenSecret) {
+    throw new Error('Missing SESSION_TOKEN_SECRET or PAYSTACK_SECRET_KEY');
+  }
+
+  return createHmac('sha256', tokenSecret).update(payload).digest('hex');
 }
 
 export function buildCustomerSessionToken(customerId = '') {
@@ -24,32 +32,35 @@ export function verifyAndExtractCustomerId(token = '') {
     return '';
   }
 
+  if (!getTokenSecret()) {
+    return '';
+  }
+
   const parts = token.split(SESSION_SEPARATOR);
 
   // New signed format: customer:{id}.{nonce}.{issuedAt}.{signature}
-  if (parts.length === 4) {
-    const [prefixAndId, nonce, issuedAtStr, providedSignature] = parts;
-    const issuedAt = Number(issuedAtStr);
-    const payload = `${prefixAndId}${SESSION_SEPARATOR}${nonce}${SESSION_SEPARATOR}${issuedAtStr}`;
-    const expectedSignature = generateSignature(payload);
-
-    try {
-      const sigA = Buffer.from(providedSignature, 'hex');
-      const sigB = Buffer.from(expectedSignature, 'hex');
-      if (sigA.length !== sigB.length || !timingSafeEqual(sigA, sigB)) {
-        return '';
-      }
-    } catch {
-      return '';
-    }
-
-    if (Number.isFinite(issuedAt) && Date.now() - issuedAt > TOKEN_MAX_AGE_MS) {
-      return '';
-    }
-
-    return prefixAndId.slice(CUSTOMER_SESSION_PREFIX.length).trim();
+  if (parts.length !== 4) {
+    return '';
   }
 
-  // Legacy format fallback: customer:{id} (no signature)
-  return extractCustomerIdFromSessionToken(token);
+  const [prefixAndId, nonce, issuedAtStr, providedSignature] = parts;
+  const issuedAt = Number(issuedAtStr);
+  const payload = `${prefixAndId}${SESSION_SEPARATOR}${nonce}${SESSION_SEPARATOR}${issuedAtStr}`;
+  const expectedSignature = generateSignature(payload);
+
+  try {
+    const sigA = Buffer.from(providedSignature, 'hex');
+    const sigB = Buffer.from(expectedSignature, 'hex');
+    if (sigA.length !== sigB.length || !timingSafeEqual(sigA, sigB)) {
+      return '';
+    }
+  } catch {
+    return '';
+  }
+
+  if (Number.isFinite(issuedAt) && Date.now() - issuedAt > TOKEN_MAX_AGE_MS) {
+    return '';
+  }
+
+  return prefixAndId.slice(CUSTOMER_SESSION_PREFIX.length).trim();
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { verifyPaystackTransaction } from '../../../../lib/paystack-server';
 
 /**
  * GET /api/paystack/verify?reference=xxx
@@ -12,37 +13,25 @@ export async function GET(request) {
     return NextResponse.json({ success: false, message: 'Missing reference' }, { status: 400 });
   }
 
-  const secretKey = process.env.PAYSTACK_SECRET_KEY;
-  if (!secretKey) {
-    console.error('PAYSTACK_SECRET_KEY not configured');
-    return NextResponse.json({ success: false, message: 'Payment configuration error' }, { status: 500 });
-  }
-
   try {
-    const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-      headers: {
-        Authorization: `Bearer ${secretKey}`,
-        'Content-Type': 'application/json',
-      },
-    });
+    const verification = await verifyPaystackTransaction(reference);
 
-    const data = await response.json();
-
-    if (data.status && data.data.status === 'success') {
+    if (verification.success) {
       return NextResponse.json({
         success: true,
-        amount: data.data.amount / 100, // Convert pesewas to GHS
-        currency: data.data.currency,
-        reference: data.data.reference,
-        channel: data.data.channel,
-        paidAt: data.data.paid_at,
+        amount: verification.amount,
+        currency: verification.currency,
+        reference: verification.reference,
+        channel: verification.channel,
+        paidAt: verification.paidAt,
+        orderId: verification.orderId || null,
       });
     }
 
     return NextResponse.json({
       success: false,
-      message: data.data?.gateway_response || 'Payment not successful',
-      status: data.data?.status,
+      message: verification.message || 'Payment not successful',
+      status: verification.status,
     });
   } catch (error) {
     console.error('Paystack verify error:', error);
