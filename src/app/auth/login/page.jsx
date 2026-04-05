@@ -86,9 +86,6 @@ export default function LoginPage() {
             </div>
 
             <h1 className="mt-10 text-3xl font-bold tracking-tight">Ready for your kenkey?</h1>
-            <p className="mt-3 max-w-xs text-sm leading-6 text-white/70">
-              Log in with the same email or phone number you used when creating your account.
-            </p>
           </div>
 
           <div className="px-6 py-8 sm:px-8 sm:py-10">

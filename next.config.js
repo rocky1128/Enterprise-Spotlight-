@@ -27,11 +27,11 @@ const nextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.paystack.co https://maps.googleapis.com https://api.mapbox.com",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.paystack.co https://maps.googleapis.com https://maps.gstatic.com https://api.mapbox.com",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.mapbox.com",
               "font-src 'self' https://fonts.gstatic.com",
               "img-src 'self' data: blob: https://*.supabase.co https://*.mapbox.com https://maps.googleapis.com https://maps.gstatic.com",
-              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.paystack.co https://api.mapbox.com https://maps.googleapis.com https://router.project-osrm.org",
+              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.paystack.co https://api.mapbox.com https://maps.googleapis.com https://maps.gstatic.com https://places.googleapis.com https://nominatim.openstreetmap.org https://router.project-osrm.org",
               "frame-src https://js.paystack.co",
               "object-src 'none'",
               "base-uri 'self'",
