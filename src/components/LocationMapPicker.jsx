@@ -7,6 +7,9 @@ import { reverseGeocodeLocation } from '../lib/geocoding';
 const MAPBOX_GL_JS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js';
 const MAPBOX_GL_CSS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css';
 const DEFAULT_CENTER = { latitude: 5.6037, longitude: -0.1870 };
+const MAP_PICKER_TARGET_ACCURACY = 35;
+const MAP_PICKER_MINIMUM_ACCEPTED_ACCURACY = 120;
+const MAP_PICKER_TIMEOUT_MS = 15000;
 const EMPTY_ROUTE_GEOJSON = {
   type: 'Feature',
   properties: {},
@@ -226,34 +229,47 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
     let bestPosition = null;
     let settled = false;
 
+    const useDetectedPoint = (position) => {
+      const point = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      };
+
+      if (!isMountedRef.current) return;
+      setIsLocatingOnMap(false);
+
+      if (mapRef.current) {
+        mapRef.current.flyTo({
+          center: [point.longitude, point.latitude],
+          zoom: 16,
+          duration: 1200,
+        });
+      }
+
+      handlePinDrop(point);
+    };
+
+    const failForLowAccuracy = (accuracy) => {
+      if (!isMountedRef.current) return;
+      setIsLocatingOnMap(false);
+      setMapError(
+        Number.isFinite(Number(accuracy))
+          ? `Your device only reached about ${Math.round(Number(accuracy))}m accuracy. Try again or place the pin manually.`
+          : 'Your device could not lock onto an accurate location. Try again or place the pin manually.',
+      );
+    };
+
     const watchId = navigator.geolocation.watchPosition(
       (position) => {
         if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
           bestPosition = position;
         }
 
-        if (position.coords.accuracy <= 100 || bestPosition) {
+        if (bestPosition && bestPosition.coords.accuracy <= MAP_PICKER_TARGET_ACCURACY) {
           if (settled) return;
           settled = true;
           navigator.geolocation.clearWatch(watchId);
-
-          const point = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          };
-
-          if (!isMountedRef.current) return;
-          setIsLocatingOnMap(false);
-
-          if (mapRef.current) {
-            mapRef.current.flyTo({
-              center: [point.longitude, point.latitude],
-              zoom: 16,
-              duration: 1200,
-            });
-          }
-
-          handlePinDrop(point);
+          useDetectedPoint(bestPosition);
         }
       },
       (error) => {
@@ -261,38 +277,25 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
         settled = true;
         navigator.geolocation.clearWatch(watchId);
 
-        if (bestPosition) {
-          const point = {
-            latitude: bestPosition.coords.latitude,
-            longitude: bestPosition.coords.longitude,
-          };
-
-          if (!isMountedRef.current) return;
-          setIsLocatingOnMap(false);
-
-          if (mapRef.current) {
-            mapRef.current.flyTo({ center: [point.longitude, point.latitude], zoom: 16, duration: 1200 });
-          }
-
-          handlePinDrop(point);
+        if (bestPosition && bestPosition.coords.accuracy <= MAP_PICKER_MINIMUM_ACCEPTED_ACCURACY) {
+          useDetectedPoint(bestPosition);
           return;
         }
 
-        if (!isMountedRef.current) return;
-        setIsLocatingOnMap(false);
-
         if (error.code === 1) {
+          if (!isMountedRef.current) return;
+          setIsLocatingOnMap(false);
           setMapError('Location access denied. Please allow location permissions in your browser settings and try again.');
         } else if (error.code === 3) {
-          setMapError('Location request timed out. Please try again or tap the map to place your pin.');
+          failForLowAccuracy(bestPosition?.coords?.accuracy);
         } else {
-          setMapError('Could not detect your location. Please tap the map to place your pin.');
+          failForLowAccuracy(bestPosition?.coords?.accuracy);
         }
       },
       {
         enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 60000,
+        timeout: MAP_PICKER_TIMEOUT_MS,
+        maximumAge: 0,
       },
     );
 
@@ -301,26 +304,12 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
       settled = true;
       navigator.geolocation.clearWatch(watchId);
 
-      if (bestPosition) {
-        const point = {
-          latitude: bestPosition.coords.latitude,
-          longitude: bestPosition.coords.longitude,
-        };
-
-        if (!isMountedRef.current) return;
-        setIsLocatingOnMap(false);
-
-        if (mapRef.current) {
-          mapRef.current.flyTo({ center: [point.longitude, point.latitude], zoom: 16, duration: 1200 });
-        }
-
-        handlePinDrop(point);
+      if (bestPosition && bestPosition.coords.accuracy <= MAP_PICKER_MINIMUM_ACCEPTED_ACCURACY) {
+        useDetectedPoint(bestPosition);
       } else {
-        if (!isMountedRef.current) return;
-        setIsLocatingOnMap(false);
-        setMapError('Could not detect your location in time. Please tap the map to place your pin.');
+        failForLowAccuracy(bestPosition?.coords?.accuracy);
       }
-    }, 10000);
+    }, MAP_PICKER_TIMEOUT_MS);
   }, [handlePinDrop]);
 
   useEffect(() => {
