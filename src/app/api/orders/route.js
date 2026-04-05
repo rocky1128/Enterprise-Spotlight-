@@ -15,7 +15,7 @@ const NO_STORE_HEADERS = {
 const MAX_NOTE_LENGTH = 500;
 const MAX_NAME_LENGTH = 100;
 const MAX_ADDRESS_LENGTH = 300;
-const VALID_ORDER_TYPES = ['delivery', 'Delivery', 'in-person'];
+const VALID_ORDER_TYPES = ['delivery', 'Delivery', 'online', 'in-person', 'pickup'];
 const VALID_PACKAGING = ['rubber', 'paper'];
 const VALID_PAYMENT_METHODS = ['mobile_money', 'momo', 'card', 'cash'];
 
@@ -23,9 +23,21 @@ function sanitizeString(value, maxLength) {
   return String(value || '').trim().slice(0, maxLength);
 }
 
+function normalizeIncomingOrderType(orderType, fulfillmentMethod) {
+  const rawOrderType = String(orderType || '').trim().toLowerCase();
+  const rawFulfillmentMethod = String(fulfillmentMethod || '').trim().toLowerCase();
+
+  if (rawOrderType === 'in-person' || rawOrderType === 'pickup' || rawFulfillmentMethod === 'pickup') {
+    return 'in-person';
+  }
+
+  return 'delivery';
+}
+
 function buildOrderPayload(body) {
   const now = new Date().toISOString();
   const orderId = body.id || Date.now().toString();
+  const normalizedOrderType = normalizeIncomingOrderType(body.orderType, body.fulfillmentMethod);
   const deliveryFee = Math.max(0, Number(body.deliveryFee || 0));
   const packagingCost = Math.max(0, Number(body.packagingCost || 0));
   const packagingLabel = body.packaging === 'paper' ? 'Paper Bag' : 'Rubber Bag';
@@ -63,7 +75,7 @@ function buildOrderPayload(body) {
     status: 'pending_payment',
     processed_by: 'Online Order',
     user_role: 'customer',
-    order_type: body.orderType,
+    order_type: normalizedOrderType,
     customer_name: body.customerName ? sanitizeString(body.customerName, MAX_NAME_LENGTH) : null,
     customer_phone: body.customerPhone ? sanitizeString(body.customerPhone, 15) : null,
     delivery_address: body.deliveryAddress ? sanitizeString(body.deliveryAddress, MAX_ADDRESS_LENGTH) : null,
@@ -89,7 +101,7 @@ function buildOrderPayload(body) {
     due_amount: null,
     refund_due: null,
     packaging: body.packaging || 'rubber',
-    ...(body.orderType === 'in-person'
+    ...(normalizedOrderType === 'in-person'
       ? {
           delivery_proof_code: null,
           delivery_proof_verified_at: null,
@@ -99,7 +111,8 @@ function buildOrderPayload(body) {
 }
 
 async function validateOrderingRules(body) {
-  const fulfillmentMethod = body.fulfillmentMethod || (body.orderType === 'in-person' ? 'pickup' : 'delivery');
+  const normalizedOrderType = normalizeIncomingOrderType(body.orderType, body.fulfillmentMethod);
+  const fulfillmentMethod = body.fulfillmentMethod || (normalizedOrderType === 'in-person' ? 'pickup' : 'delivery');
   const scheduleType = body.scheduleType || (body.scheduleLabel === 'ASAP' ? 'asap' : 'slot');
   const orderingAvailability = getOrderingAvailability();
 
