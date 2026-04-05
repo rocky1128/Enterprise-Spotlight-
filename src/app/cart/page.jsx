@@ -167,7 +167,7 @@ export default function CartPage() {
         packagingCost,
         packagingQuantity,
         deliveryFee: orderType === 'delivery' ? deliveryFee : 0,
-        orderType: orderType === 'pickup' ? 'in-person' : 'online',
+        orderType: orderType === 'pickup' ? 'in-person' : 'delivery',
         fulfillmentMethod: orderType,
         scheduleType: schedule.type,
         scheduleSlot: schedule.type === 'slot' ? schedule.slot : null,

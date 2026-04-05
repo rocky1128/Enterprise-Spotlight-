@@ -466,7 +466,7 @@ export default function CheckoutPage() {
       if (loyaltyDiscount > 0) discountNotes.push(`Loyalty: -GHS ${loyaltyDiscount} (${loyaltyToRedeem} pts)`);
       if (referralDiscount > 0) discountNotes.push(`Referral: -GHS ${referralDiscount} (${referralCode})`);
 
-      const order = await createOrder({
+      const orderResult = await createOrder({
         id: draftOrderId || undefined,
         items,
         total: finalTotal,
@@ -489,7 +489,7 @@ export default function CheckoutPage() {
         packagingCost,
         packagingQuantity,
         deliveryFee: orderType === 'delivery' ? deliveryFee : 0,
-        orderType: orderType === 'pickup' ? 'in-person' : 'online',
+        orderType: orderType === 'pickup' ? 'in-person' : 'delivery',
         fulfillmentMethod: orderType,
         scheduleType: schedule.type,
         scheduleSlot: schedule.type === 'slot' ? schedule.slot : null,
@@ -499,6 +499,8 @@ export default function CheckoutPage() {
         deliveryDistanceKm: orderType === 'delivery' ? deliveryZone.distanceKm : null,
       }, accessToken);
 
+      const order = orderResult.order;
+      const orderToken = orderResult.orderAccessToken;
       setDraftOrderId(order.id);
 
       // Apply loyalty point redemption and award new points
@@ -539,13 +541,7 @@ export default function CheckoutPage() {
             const data = await response.json();
 
             if (data.success) {
-              await confirmOrderPayment(
-                order.id,
-                transaction.reference,
-                data.amount,
-                accessToken,
-                paymentMethod,
-              );
+              await confirmOrderPayment(order.id, transaction.reference, data.amount, accessToken, paymentMethod);
             }
           } catch {
             // The order page and webhook can reconcile payment if verification is delayed.
@@ -562,7 +558,8 @@ export default function CheckoutPage() {
 
           clearCart();
           setDraftOrderId(null);
-          router.push(`/order?id=${order.id}&ref=${transaction.reference}`);
+          const tokenParam = orderToken ? `&token=${encodeURIComponent(orderToken)}` : '';
+          router.push(`/order?id=${order.id}&ref=${transaction.reference}${tokenParam}`);
         },
         onCancel: () => {
           setPaymentError('Payment cancelled. Your order is still saved, so you can try again.');
