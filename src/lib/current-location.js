@@ -16,11 +16,20 @@ function buildLocationError(error) {
   return 'We could not read your current location. Try using the map picker instead.';
 }
 
+function buildLowAccuracyError(accuracy) {
+  if (!Number.isFinite(Number(accuracy))) {
+    return 'Your device could not lock onto an accurate location. Try again near a window or use the map picker.';
+  }
+
+  return `Your location accuracy stayed around ${Math.round(Number(accuracy))}m. Move to a clearer area and try again, or use the map picker.`;
+}
+
 export function detectBestCurrentPosition(options = {}) {
   const {
-    targetAccuracy = 50,
-    timeoutMs = 15000,
-    minimumAcceptedAccuracy = 500,
+    targetAccuracy = 35,
+    timeoutMs = 20000,
+    minimumAcceptedAccuracy = 120,
+    maximumAge = 0,
     onProgress,
   } = options;
 
@@ -62,13 +71,17 @@ export function detectBestCurrentPosition(options = {}) {
       settled = true;
       cleanup();
 
-      // If we have any position at all (even low accuracy), use it
       if (bestPosition && bestPosition.coords.accuracy <= minimumAcceptedAccuracy) {
         resolve({
           latitude: bestPosition.coords.latitude,
           longitude: bestPosition.coords.longitude,
           accuracy: Math.round(bestPosition.coords.accuracy),
         });
+        return;
+      }
+
+      if (bestPosition) {
+        reject(new Error(buildLowAccuracyError(bestPosition.coords.accuracy)));
         return;
       }
 
@@ -107,7 +120,7 @@ export function detectBestCurrentPosition(options = {}) {
       {
         enableHighAccuracy: true,
         timeout: timeoutMs,
-        maximumAge: 5000,
+        maximumAge,
       },
     );
 
@@ -115,7 +128,7 @@ export function detectBestCurrentPosition(options = {}) {
     timeoutId = setTimeout(() => {
       if (settled) return;
 
-      if (bestPosition) {
+      if (bestPosition && bestPosition.coords.accuracy <= minimumAcceptedAccuracy) {
         finish(bestPosition);
       } else {
         fail({ code: 3 });
