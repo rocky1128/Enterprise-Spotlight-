@@ -312,6 +312,7 @@ function OrderContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get('id');
   const guestPhone = searchParams.get('phone') || '';
+  const orderAccessToken = searchParams.get('token') || '';
   const { user, accessToken } = useAuth();
   const { showToast } = useToast();
   const [order, setOrder] = useState(null);
@@ -333,7 +334,7 @@ function OrderContent() {
   useEffect(() => {
     if (!orderId) return undefined;
 
-    const trackingOptions = { accessToken, phone: guestPhone };
+    const trackingOptions = { accessToken, orderAccessToken, phone: guestPhone };
     const refreshTracking = async () => {
       try {
         const trackingData = await getOrderTracking(orderId, trackingOptions);
@@ -502,7 +503,7 @@ function OrderContent() {
     queuedRatingsRef.current = null;
     ratingsSaveInFlightRef.current = true;
     try {
-      const updatedOrder = await submitOrderRatings(order.id, payload, { accessToken, phone: guestPhone });
+      const updatedOrder = await submitOrderRatings(order.id, payload, { accessToken, orderAccessToken, phone: guestPhone });
       if (updatedOrder) {
         setOrder(updatedOrder);
         setTracking((current) => current ? { ...current, order: updatedOrder } : current);

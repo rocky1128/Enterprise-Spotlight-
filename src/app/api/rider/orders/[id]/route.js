@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../../lib/server-supabase';
+import { getRiderIdFromRequest } from '../../../../../lib/rider-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +10,11 @@ function sanitizeDeliveryProofCode(value) {
 
 // GET — fetch a single order + its assignment
 export async function GET(request, { params }) {
+  const authenticatedRiderId = getRiderIdFromRequest(request);
+  if (!authenticatedRiderId) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }
+
   const { id } = params;
   const supabase = createServerSupabaseClient();
 
@@ -37,12 +43,20 @@ export async function GET(request, { params }) {
 
 // PATCH — claim, mark picked up, or mark delivered
 export async function PATCH(request, { params }) {
+  const authenticatedRiderId = getRiderIdFromRequest(request);
+  if (!authenticatedRiderId) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }
+
   const { id } = params;
   const { riderId, action, deliveryCode } = await request.json();
 
-  if (!riderId || !action) {
-    return NextResponse.json({ message: 'riderId and action are required' }, { status: 400 });
+  if (!action) {
+    return NextResponse.json({ message: 'action is required' }, { status: 400 });
   }
+
+  // Use the authenticated rider ID, ignoring any riderId from the body to prevent spoofing
+  const effectiveRiderId = authenticatedRiderId;
 
   const supabase = createServerSupabaseClient();
   const now = new Date().toISOString();
@@ -61,7 +75,7 @@ export async function PATCH(request, { params }) {
 
     const { error } = await supabase
       .from('rider_assignments')
-      .insert({ order_id: id, rider_id: riderId, status: 'accepted' });
+      .insert({ order_id: id, rider_id: effectiveRiderId, status: 'accepted' });
 
     if (error) {
       return NextResponse.json({ message: 'Could not claim order' }, { status: 500 });
@@ -76,7 +90,7 @@ export async function PATCH(request, { params }) {
       .from('rider_assignments')
       .select('id, rider_id')
       .eq('order_id', id)
-      .eq('rider_id', riderId)
+      .eq('rider_id', effectiveRiderId)
       .single();
 
     if (!assignment) {
@@ -109,7 +123,7 @@ export async function PATCH(request, { params }) {
         .from('rider_assignments')
         .select('id, rider_id, status')
         .eq('order_id', id)
-        .eq('rider_id', riderId)
+        .eq('rider_id', effectiveRiderId)
         .single(),
       supabase
         .from('orders')

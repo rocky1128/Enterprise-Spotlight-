@@ -27,7 +27,10 @@ export default function SignupPage() {
     const identifierError = getAuthIdentifierError(form.identifier);
     if (identifierError) return setError(identifierError);
     if (!form.password.trim()) return setError('Password is required');
-    if (form.password.length < 6) return setError('Password must be at least 6 characters');
+    if (form.password.length < 8) return setError('Password must be at least 8 characters');
+    if (!/[A-Z]/.test(form.password)) return setError('Password must include at least one uppercase letter');
+    if (!/[a-z]/.test(form.password)) return setError('Password must include at least one lowercase letter');
+    if (!/\d/.test(form.password)) return setError('Password must include at least one number');
 
     setLoading(true);
     try {
@@ -104,13 +107,14 @@ export default function SignupPage() {
               </div>
 
               {error && (
-                <div className="alert-error mt-6">{error}</div>
+                <div className="alert-error mt-6" role="alert">{error}</div>
               )}
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Full name</label>
+                  <label htmlFor="signup-fullname" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Full name</label>
                   <input
+                    id="signup-fullname"
                     type="text"
                     value={form.fullName}
                     onChange={(e) => setForm((prev) => ({ ...prev, fullName: e.target.value }))}
@@ -118,14 +122,16 @@ export default function SignupPage() {
                     required
                     autoFocus
                     className="input-field"
+                    autoComplete="name"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                  <label htmlFor="signup-identifier" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
                     Email or phone number
                   </label>
                   <input
+                    id="signup-identifier"
                     type="text"
                     value={form.identifier}
                     onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
@@ -137,20 +143,21 @@ export default function SignupPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                  <label htmlFor="signup-password" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
                     Password
                   </label>
                   <input
+                    id="signup-password"
                     type="password"
                     value={form.password}
                     onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
                     placeholder="Create a password"
                     required
-                    minLength={6}
+                    minLength={8}
                     className="input-field"
                     autoComplete="new-password"
                   />
-                  <p className="mt-1 text-xs text-ink-400">Use at least 6 characters.</p>
+                  <p className="mt-1 text-xs text-ink-400">At least 8 characters with uppercase, lowercase, and a number.</p>
                 </div>
 
                 <button

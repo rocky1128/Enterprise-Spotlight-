@@ -38,7 +38,10 @@ export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const idRef = useRef(0);
 
-  const showToast = useCallback((message, type = 'info', duration = 2800) => {
+  const showToast = useCallback((message, type = 'info', duration) => {
+    if (duration === undefined) {
+      duration = type === 'error' ? 5000 : 2800;
+    }
     const id = ++idRef.current;
     setToasts(prev => [...prev.slice(-2), { id, message, type }]);
     setTimeout(() => {
@@ -54,10 +57,12 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {/* Toast container */}
-      <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4">
+      <div className="fixed left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4" style={{ top: 'calc(var(--site-header-height, 60px) + env(safe-area-inset-top, 0px) + 8px)' }}>
         {toasts.map((toast) => (
           <div
             key={toast.id}
+            role={toast.type === 'error' ? 'alert' : 'status'}
+            aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
             onClick={() => dismiss(toast.id)}
             className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-float text-sm font-medium animate-toast-in cursor-pointer backdrop-blur-sm ${STYLES[toast.type]}`}
           >

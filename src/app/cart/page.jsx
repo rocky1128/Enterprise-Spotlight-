@@ -150,7 +150,7 @@ export default function CartPage() {
       const scheduleLabel = schedule.type === 'slot' && schedule.slot ? formatScheduleLabel(schedule.slot) : 'ASAP';
       const selectedPaymentOption = PAYMENT_OPTIONS.find((o) => o.key === paymentMethod);
 
-      const order = await createOrder({
+      const orderResult = await createOrder({
         id: draftOrderId || undefined,
         items,
         total: finalTotal,
@@ -176,6 +176,8 @@ export default function CartPage() {
         deliveryDistanceKm: orderType === 'delivery' ? deliveryZone.distanceKm : null,
       }, accessToken);
 
+      const order = orderResult.order;
+      const orderToken = orderResult.orderAccessToken;
       setDraftOrderId(order.id);
 
       if (promoStatus === 'valid' && promoCode) {
@@ -210,7 +212,8 @@ export default function CartPage() {
           }
           clearCart();
           setDraftOrderId(null);
-          router.push(`/order?id=${order.id}&ref=${transaction.reference}&phone=${encodeURIComponent(normalizedPhone)}`);
+          const tokenParam = orderToken ? `&token=${encodeURIComponent(orderToken)}` : '';
+          router.push(`/order?id=${order.id}&ref=${transaction.reference}${tokenParam}`);
         },
         onCancel: () => {
           setPaymentError('Payment cancelled. Your order is still saved — you can try again.');
