@@ -72,31 +72,10 @@ export default function SignupPage() {
               </div>
               <div>
                 <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand-200">Komis Kenkey</p>
-                <p className="mt-1 text-sm text-white/70">Set up once, order anytime.</p>
               </div>
             </div>
 
             <h1 className="mt-10 text-3xl font-bold tracking-tight">Create your account</h1>
-            <p className="mt-3 max-w-xs text-sm leading-6 text-white/70">
-              Save your details with your email or phone number so checkout feels faster next time.
-            </p>
-
-            <div className="mt-8 space-y-4">
-              {[
-                'Save favorite meals and addresses',
-                'Checkout faster every time',
-                'Track your orders with one account',
-              ].map((item) => (
-                <div key={item} className="flex items-center gap-3 text-sm text-white/80">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10">
-                    <svg className="h-4 w-4 text-brand-300" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                    </svg>
-                  </span>
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
           </div>
 
           <div className="px-6 py-8 sm:px-8 sm:py-10">
