@@ -369,9 +369,6 @@ export default function CheckoutPage() {
         minimumAcceptedAccuracy: 120,
         timeoutMs: 20000,
         maximumAge: 0,
-        onProgress: ({ accuracy }) => {
-          setLocationStatus(accuracy <= 35 ? 'Finalizing...' : `Improving accuracy (${accuracy}m)...`);
-        },
       });
 
       setDetectedLocation(location);
