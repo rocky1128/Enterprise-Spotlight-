@@ -395,11 +395,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           <div>
             <p className="section-label">Delivery map</p>
             <h3 className="text-lg font-bold text-ink-900 mt-1 tracking-tight">Tap to drop your delivery pin</h3>
-            <p className="text-xs text-ink-500 mt-1">
-              {getMapboxAccessToken()
-                ? 'Mapbox powers the map, search, and route preview here.'
-                : 'Mapbox is ready to use once you add the access token. The map will still load meanwhile.'}
-            </p>
           </div>
           <button onClick={onClose} className="w-9 h-9 rounded-xl bg-surface-100 text-ink-900 flex items-center justify-center hover:bg-surface-200 transition-colors ring-1 ring-ink-200/40">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">

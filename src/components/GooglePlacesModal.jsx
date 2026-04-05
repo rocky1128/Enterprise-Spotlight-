@@ -147,9 +147,6 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
         minimumAcceptedAccuracy: 120,
         timeoutMs: 20000,
         maximumAge: 0,
-        onProgress: ({ accuracy }) => {
-          setStatus(accuracy <= 35 ? 'Finalizing your location...' : `Improving accuracy (${accuracy}m)...`);
-        },
       });
 
       const address = location.fullAddress || location.label || 'Current location';
