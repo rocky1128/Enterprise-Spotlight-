@@ -111,6 +111,7 @@ function mapGoogleSuggestion(suggestion, index) {
     confidence: 1,
     category: prediction?.types?.[0] || 'address',
     provider: 'google',
+    googlePrediction: prediction,
   };
 }
 
@@ -136,6 +137,31 @@ function mapGoogleGeocodeResult(result, fallback = {}) {
   };
 }
 
+function mapGooglePlaceResult(place, fallback = {}) {
+  const coordinates = getLatLngValue(place?.location);
+
+  if (!coordinates) {
+    throw new Error('Could not read that address');
+  }
+
+  const fullAddress = place?.formattedAddress || fallback.fullAddress || fallback.label || '';
+  const displayName = typeof place?.displayName === 'string'
+    ? place.displayName
+    : place?.displayName?.text || '';
+
+  return {
+    id: fallback.placeId || fallback.id || fullAddress,
+    placeId: fallback.placeId || '',
+    label: fallback.label || displayName || buildFormattedAddressLabel(fullAddress),
+    fullAddress,
+    latitude: coordinates.latitude,
+    longitude: coordinates.longitude,
+    confidence: 1,
+    category: fallback.category || 'address',
+    provider: 'google',
+  };
+}
+
 async function searchGoogleSuggestions(query) {
   const googleMaps = await loadGoogleMaps();
   const { AutocompleteSuggestion } = await googleMaps.importLibrary('places');
@@ -151,6 +177,22 @@ async function searchGoogleSuggestions(query) {
 
 async function resolveGoogleSuggestion(suggestion) {
   const googleMaps = await loadGoogleMaps();
+  const prediction = suggestion?.googlePrediction;
+
+  if (prediction?.toPlace) {
+    const place = prediction.toPlace();
+
+    await place.fetchFields({
+      fields: ['displayName', 'formattedAddress', 'location'],
+    });
+
+    return mapGooglePlaceResult(place, suggestion);
+  }
+
+  if (!suggestion?.placeId) {
+    throw new Error('Could not read that address');
+  }
+
   const geocoder = new googleMaps.Geocoder();
   const response = await geocoder.geocode({ placeId: suggestion.placeId });
   const match = response?.results?.[0];
@@ -304,10 +346,16 @@ async function reverseMapboxLocation(latitude, longitude) {
 
 async function searchAddressSuggestionsWithFallback(query) {
   try {
-    return await searchMapboxSuggestions(query);
+    const mapboxResults = await searchMapboxSuggestions(query);
+
+    if (mapboxResults.length > 0) {
+      return mapboxResults;
+    }
   } catch {
-    return searchNominatimSuggestions(query);
+    // Fall back below when Mapbox is unavailable or returns nothing useful.
   }
+
+  return searchNominatimSuggestions(query);
 }
 
 export async function searchAddressSuggestions(query) {
@@ -319,7 +367,11 @@ export async function searchAddressSuggestions(query) {
 
   if (isBrowserEnvironment() && hasGoogleMapsApiKey()) {
     try {
-      return await searchGoogleSuggestions(trimmedQuery);
+      const googleResults = await searchGoogleSuggestions(trimmedQuery);
+
+      if (googleResults.length > 0) {
+        return googleResults;
+      }
     } catch {
       // Fall back below when Google is unavailable or quota-limited.
     }
