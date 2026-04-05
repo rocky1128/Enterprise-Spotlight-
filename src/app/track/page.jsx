@@ -270,19 +270,7 @@ export default function TrackPage() {
         </p>
       </div>
 
-      {isAuthenticated && (
-        <div className="card p-4 mb-4">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-bold text-ink-900">My recent orders</h2>
-              <p className="text-xs text-ink-500 mt-0.5">Your latest orders refresh here automatically</p>
-            </div>
-            <button onClick={handleAutoLoad} disabled={loading} className="btn-green !px-4 !py-2.5 !text-xs !rounded-xl">
-              {loading ? 'Refreshing...' : 'Refresh'}
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Orders load automatically for authenticated users */}
 
       <div className="card p-4 mb-5">
         <div className="mb-3.5">
