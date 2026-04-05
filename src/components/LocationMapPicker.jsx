@@ -331,9 +331,11 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           style: resolveMapStyle(),
           center: [centerPoint.longitude, centerPoint.latitude],
           zoom: 14,
+          attributionControl: false,
         });
 
         map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+        map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'top-left');
 
         map.on('load', () => {
           if (!isMountedRef.current) return;
