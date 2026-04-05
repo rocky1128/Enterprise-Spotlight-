@@ -81,7 +81,7 @@ export async function GET(request, { params }) {
     const [{ data: riderData }, { data: presenceData }] = await Promise.all([
       supabase
         .from('riders')
-        .select('id, name, phone')
+        .select('id, name, phone, profile_picture_url')
         .eq('id', assignment.rider_id)
         .maybeSingle(),
       supabase
@@ -109,6 +109,7 @@ export async function GET(request, { params }) {
           id: rider.id,
           name: rider.name,
           phone: rider.phone,
+          avatarUrl: rider.profile_picture_url || null,
         }
       : null,
     liveLocation: hasFreshLocation
