@@ -1,8 +1,18 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
+import { verifyPaystackTransaction } from '../../../../../lib/paystack-server';
 
 function normalizePhone(value = '') {
   return value.replace(/\s/g, '');
+}
+
+function normalizeCurrencyAmount(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+
+  return Number(numeric.toFixed(2));
 }
 
 function buildUpdatedNotes(existingNotes = '', paymentReference = '') {
@@ -49,15 +59,44 @@ export async function POST(request, { params }) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
   }
 
+  const paymentReference = String(body.paymentReference || '').trim();
+  if (!paymentReference) {
+    return NextResponse.json({ message: 'Payment reference is required' }, { status: 400 });
+  }
+
+  let verification;
+
+  try {
+    verification = await verifyPaystackTransaction(paymentReference);
+  } catch (error) {
+    console.error('Confirm payment verification error:', error);
+    return NextResponse.json({ message: 'Could not verify payment right now' }, { status: 502 });
+  }
+
+  if (!verification.success) {
+    return NextResponse.json({ message: verification.message || 'Payment has not been confirmed' }, { status: 400 });
+  }
+
+  if (!verification.orderId || verification.orderId !== params.id) {
+    return NextResponse.json({ message: 'Payment reference does not belong to this order' }, { status: 400 });
+  }
+
+  const verifiedAmount = normalizeCurrencyAmount(verification.amount);
+  const expectedAmount = normalizeCurrencyAmount(existingOrder.total);
+
+  if (verifiedAmount === null || expectedAmount === null || verifiedAmount !== expectedAmount) {
+    return NextResponse.json({ message: 'Payment amount does not match this order' }, { status: 400 });
+  }
+
   const { data, error } = await supabase
     .from('orders')
     .update({
       status: 'paid',
-      paid_at: new Date().toISOString(),
+      paid_at: verification.paidAt || new Date().toISOString(),
       last_modified: new Date().toISOString(),
-      payment_method: body.paymentMethod || existingOrder.payment_method || 'mobile_money',
-      payment_amount: body.paymentAmount == null ? null : Number(body.paymentAmount),
-      notes: buildUpdatedNotes(existingOrder.notes, body.paymentReference),
+      payment_method: body.paymentMethod || verification.channel || existingOrder.payment_method || 'mobile_money',
+      payment_amount: verifiedAmount,
+      notes: buildUpdatedNotes(existingOrder.notes, verification.reference || paymentReference),
     })
     .eq('id', params.id)
     .select()

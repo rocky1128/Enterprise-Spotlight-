@@ -7,6 +7,7 @@ import { hashPassword, validatePassword } from '../../../../lib/password';
 import { checkRateLimit } from '../../../../lib/rate-limit';
 
 const SUPPORT_PHONE = '0599767244';
+const PASSWORD_SETUP_FAILURE_MESSAGE = `We couldn't verify that account for password setup. If you already have a password, sign in instead or call ${SUPPORT_PHONE} for help.`;
 
 function normalizeName(value = '') {
   return String(value).trim().replace(/\s+/g, ' ').toLowerCase();
@@ -49,27 +50,18 @@ export async function POST(request) {
   }
 
   if (!data) {
-    return NextResponse.json({ message: 'No account was found for that email or phone number.' }, { status: 404 });
+    return NextResponse.json({ message: PASSWORD_SETUP_FAILURE_MESSAGE }, { status: 403 });
   }
 
   const storedFullName = normalizeName(data.full_name);
   const submittedFullName = normalizeName(fullName);
 
   if (storedFullName && storedFullName !== submittedFullName) {
-    return NextResponse.json(
-      { message: 'Enter the same full name that is saved on your account.' },
-      { status: 403 },
-    );
+    return NextResponse.json({ message: PASSWORD_SETUP_FAILURE_MESSAGE }, { status: 403 });
   }
 
   if (data.password_hash) {
-    return NextResponse.json(
-      {
-        code: 'password_already_set',
-        message: `This account already has a password. If you forgot it, call ${SUPPORT_PHONE} for help.`,
-      },
-      { status: 409 },
-    );
+    return NextResponse.json({ message: PASSWORD_SETUP_FAILURE_MESSAGE }, { status: 403 });
   }
 
   const { data: updatedCustomer, error: updateError } = await supabase

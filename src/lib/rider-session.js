@@ -2,11 +2,19 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const RIDER_SESSION_PREFIX = 'rider:';
 const SESSION_SEPARATOR = '.';
-const TOKEN_SECRET = process.env.SESSION_TOKEN_SECRET || process.env.PAYSTACK_SECRET_KEY || 'komis-rider-fallback-key';
 const TOKEN_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
+function getTokenSecret() {
+  return process.env.SESSION_TOKEN_SECRET || process.env.PAYSTACK_SECRET_KEY || '';
+}
+
 function generateSignature(payload) {
-  return createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex');
+  const tokenSecret = getTokenSecret();
+  if (!tokenSecret) {
+    throw new Error('Missing SESSION_TOKEN_SECRET or PAYSTACK_SECRET_KEY');
+  }
+
+  return createHmac('sha256', tokenSecret).update(payload).digest('hex');
 }
 
 export function buildRiderSessionToken(riderId) {
@@ -19,6 +27,10 @@ export function buildRiderSessionToken(riderId) {
 
 export function extractRiderIdFromToken(token = '') {
   if (!token.startsWith(RIDER_SESSION_PREFIX)) {
+    return '';
+  }
+
+  if (!getTokenSecret()) {
     return '';
   }
 

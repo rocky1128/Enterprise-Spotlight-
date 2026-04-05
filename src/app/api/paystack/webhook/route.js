@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
+import { verifyPaystackTransaction } from '../../../../lib/paystack-server';
 
 /**
  * POST /api/paystack/webhook
@@ -10,8 +11,15 @@ import { createClient } from '@supabase/supabase-js';
  */
 export async function POST(request) {
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
   if (!secretKey) {
     return NextResponse.json({ error: 'Not configured' }, { status: 500 });
+  }
+
+  if (!supabaseUrl || !supabaseKey) {
+    return NextResponse.json({ error: 'Supabase not configured' }, { status: 500 });
   }
 
   // Verify webhook signature
@@ -35,13 +43,16 @@ export async function POST(request) {
     const { reference, amount, metadata, paid_at } = event.data;
 
     try {
-      // Use server-side Supabase client
-      const supabase = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-      );
+      const verification = await verifyPaystackTransaction(reference);
 
-      const orderId = metadata?.orderId;
+      if (!verification.success) {
+        console.error('Webhook verification failed for reference:', reference);
+        return NextResponse.json({ received: true });
+      }
+
+      const supabase = createClient(supabaseUrl, supabaseKey);
+
+      const orderId = verification.orderId || metadata?.order_id || metadata?.orderId;
       if (!orderId) {
         console.error('No orderId in webhook metadata');
         return NextResponse.json({ received: true });
@@ -52,18 +63,18 @@ export async function POST(request) {
         .from('orders')
         .update({
           status: 'paid',
-          paid_at: paid_at || new Date().toISOString(),
+          paid_at: verification.paidAt || paid_at || new Date().toISOString(),
           last_modified: new Date().toISOString(),
-          payment_method: 'momo',
-          payment_amount: amount / 100,
-          notes: `[Online Order] Payment confirmed via webhook. Ref: ${reference}`,
+          payment_method: verification.channel || 'mobile_money',
+          payment_amount: verification.amount ?? amount / 100,
+          notes: `[Online Order] Payment confirmed via webhook. Ref: ${verification.reference || reference}`,
         })
         .eq('id', orderId);
 
       if (error) {
         console.error('Webhook DB update error:', error);
       } else {
-        console.log(`Order ${orderId} confirmed via webhook. Ref: ${reference}`);
+        console.log(`Order ${orderId} confirmed via webhook. Ref: ${verification.reference || reference}`);
       }
     } catch (err) {
       console.error('Webhook processing error:', err);

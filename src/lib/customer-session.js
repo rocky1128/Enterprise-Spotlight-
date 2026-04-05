@@ -20,11 +20,5 @@ export function extractCustomerIdFromSessionToken(token = '') {
     return parts[0].slice(CUSTOMER_SESSION_PREFIX.length).trim();
   }
 
-  // Legacy format: customer:{id}
-  const legacyId = token.slice(CUSTOMER_SESSION_PREFIX.length).trim();
-  if (legacyId && !legacyId.includes(SESSION_SEPARATOR)) {
-    return legacyId;
-  }
-
   return '';
 }
