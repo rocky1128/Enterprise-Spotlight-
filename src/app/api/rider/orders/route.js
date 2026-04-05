@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../lib/server-supabase';
+import { getRiderIdFromRequest } from '../../../../lib/rider-session';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request) {
+  const riderId = getRiderIdFromRequest(request);
+  if (!riderId) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }
+
   const supabase = createServerSupabaseClient();
 
   // Get order IDs already claimed (not yet delivered)
@@ -23,7 +29,8 @@ export async function GET() {
     .order('timestamp', { ascending: true });
 
   if (claimedIds.length > 0) {
-    query = query.not('id', 'in', `(${claimedIds.join(',')})`);
+    const sanitizedIds = claimedIds.map((id) => String(id).replace(/[^a-zA-Z0-9_-]/g, ''));
+    query = query.not('id', 'in', `(${sanitizedIds.join(',')})`);
   }
 
   const { data, error } = await query;

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
-import { extractCustomerIdFromSessionToken } from './customer-session';
+import { isCustomerSessionToken } from './customer-session';
+import { verifyAndExtractCustomerId } from './customer-session-server';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -26,7 +27,7 @@ function buildOptions(accessToken) {
     },
   };
 
-  if (accessToken && !extractCustomerIdFromSessionToken(accessToken)) {
+  if (accessToken && !isCustomerSessionToken(accessToken)) {
     options.global = {
       ...options.global,
       headers: {
@@ -65,7 +66,7 @@ export async function getAuthenticatedUser(request) {
   }
 
   const supabase = createServerSupabaseClient();
-  const customerId = extractCustomerIdFromSessionToken(accessToken);
+  const customerId = verifyAndExtractCustomerId(accessToken);
 
   if (customerId) {
     const { data: customer, error } = await supabase

@@ -22,6 +22,19 @@ async function readJson(response, fallbackMessage) {
   return data;
 }
 
+function buildOrderQueryParams(options = {}) {
+  const searchParams = new URLSearchParams();
+
+  // Prefer secure token over phone
+  if (options.orderAccessToken) {
+    searchParams.set('token', options.orderAccessToken);
+  } else if (options.phone) {
+    searchParams.set('phone', options.phone);
+  }
+
+  return searchParams;
+}
+
 export async function createOrder(payload, accessToken) {
   const response = await fetch('/api/orders', {
     method: 'POST',
@@ -30,7 +43,7 @@ export async function createOrder(payload, accessToken) {
   });
 
   const data = await readJson(response, 'Failed to create order');
-  return data.order;
+  return { order: data.order, orderAccessToken: data.orderAccessToken || null };
 }
 
 export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, accessToken, paymentMethod = null) {
@@ -59,12 +72,7 @@ export async function getMyOrders(accessToken) {
 }
 
 export async function getOrderById(orderId, options = {}) {
-  const searchParams = new URLSearchParams();
-
-  if (options.phone) {
-    searchParams.set('phone', options.phone);
-  }
-
+  const searchParams = buildOrderQueryParams(options);
   const query = searchParams.toString();
   const response = await fetch(`/api/orders/${orderId}${query ? `?${query}` : ''}`, {
     headers: buildHeaders(options.accessToken),
@@ -80,12 +88,7 @@ export async function getOrderById(orderId, options = {}) {
 }
 
 export async function getOrderTracking(orderId, options = {}) {
-  const searchParams = new URLSearchParams();
-
-  if (options.phone) {
-    searchParams.set('phone', options.phone);
-  }
-
+  const searchParams = buildOrderQueryParams(options);
   const query = searchParams.toString();
   const response = await fetch(`/api/orders/${orderId}/tracking${query ? `?${query}` : ''}`, {
     headers: buildHeaders(options.accessToken),
@@ -100,12 +103,7 @@ export async function getOrderTracking(orderId, options = {}) {
 }
 
 export async function submitOrderRatings(orderId, payload, options = {}) {
-  const searchParams = new URLSearchParams();
-
-  if (options.phone) {
-    searchParams.set('phone', options.phone);
-  }
-
+  const searchParams = buildOrderQueryParams(options);
   const query = searchParams.toString();
   const response = await fetch(`/api/orders/${orderId}${query ? `?${query}` : ''}`, {
     method: 'PATCH',

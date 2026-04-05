@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
 import { normalizeOrder } from '../../../../../lib/order-status';
+import { verifyOrderAccessToken } from '../../../../../lib/order-access-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,13 @@ async function isAuthorizedForOrder(request, order) {
     }
   }
 
+  // Accept secure order access token (replaces phone-in-URL)
+  const accessTokenParam = request.nextUrl.searchParams.get('token') || '';
+  if (accessTokenParam && verifyOrderAccessToken(order.id, order.customer_phone, accessTokenParam)) {
+    return true;
+  }
+
+  // Legacy: accept phone param during transition period (to be removed)
   const phone = request.nextUrl.searchParams.get('phone') || '';
   return normalizePhone(phone) && normalizePhone(phone) === normalizePhone(order.customer_phone);
 }

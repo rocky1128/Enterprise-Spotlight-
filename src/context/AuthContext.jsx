@@ -1,7 +1,6 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { buildCustomerSessionToken } from '../lib/customer-session';
 
 const AuthContext = createContext();
 const CUSTOMER_SESSION_STORAGE_KEY = 'komis_customer_session';
@@ -140,7 +139,7 @@ export function AuthProvider({ children }) {
     const data = await readAuthResponse(response, 'Could not create your account.');
 
     const nextSession = {
-      access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
+      access_token: data.accessToken || '',
       user: data.user,
     };
 
@@ -162,7 +161,7 @@ export function AuthProvider({ children }) {
     const data = await readAuthResponse(response, 'Could not log you in.');
 
     const nextSession = {
-      access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
+      access_token: data.accessToken || '',
       user: data.user,
     };
 
@@ -186,7 +185,7 @@ export function AuthProvider({ children }) {
     const data = await readAuthResponse(response, 'Could not set your password.');
 
     const nextSession = {
-      access_token: data.accessToken || buildCustomerSessionToken(data.user?.id || ''),
+      access_token: data.accessToken || '',
       user: data.user,
     };
 

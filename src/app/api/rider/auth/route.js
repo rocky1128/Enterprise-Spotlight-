@@ -1,9 +1,20 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../lib/server-supabase';
+import { checkRateLimit } from '../../../../lib/rate-limit';
+import { buildRiderSessionToken } from '../../../../lib/rider-session';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const rl = checkRateLimit(`rider-auth:${ip}`, { maxAttempts: 3, windowMs: 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { message: 'Too many login attempts. Please wait and try again.' },
+      { status: 429, headers: { 'Retry-After': String(Math.ceil(rl.retryAfterMs / 1000)) } },
+    );
+  }
+
   const { phone, pin, name } = await request.json();
 
   if (!phone?.trim() || !pin?.trim()) {
@@ -29,7 +40,10 @@ export async function POST(request) {
     if (existing.pin !== pin) {
       return NextResponse.json({ message: 'Incorrect PIN' }, { status: 401 });
     }
-    return NextResponse.json({ rider: { id: existing.id, name: existing.name, phone: existing.phone } });
+    return NextResponse.json({
+      rider: { id: existing.id, name: existing.name, phone: existing.phone },
+      accessToken: buildRiderSessionToken(existing.id),
+    });
   }
 
   // New rider — name is required
@@ -47,5 +61,8 @@ export async function POST(request) {
     return NextResponse.json({ message: 'Could not create rider account' }, { status: 500 });
   }
 
-  return NextResponse.json({ rider: created });
+  return NextResponse.json({
+    rider: created,
+    accessToken: buildRiderSessionToken(created.id),
+  });
 }
