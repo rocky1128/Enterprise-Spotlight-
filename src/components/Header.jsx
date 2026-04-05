@@ -274,7 +274,7 @@ export default function Header() {
               {isLocationMenuOpen && (
                 <div
                   className="absolute right-0 z-[9999] w-[260px] rounded-2xl border border-ink-200 bg-white p-4 shadow-float"
-                  style={{ top: locationMenuRef.current ? locationMenuRef.current.getBoundingClientRect().bottom + 8 + 'px' : '68px' }}
+                  style={{ top: 'calc(100% + 8px)' }}
                 >
                   <p className="px-1 text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Delivery location</p>
                   <p className="mt-2 truncate px-1 text-sm font-semibold text-ink-900">{locationLabel}</p>
