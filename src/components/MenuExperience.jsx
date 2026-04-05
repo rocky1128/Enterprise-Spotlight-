@@ -158,18 +158,18 @@ export default function MenuExperience({ mode = 'menu' }) {
   }, [allItems, category, search]);
 
   return (
-    <div className="bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] pb-6">
-      {/* Sticky filter + search bar — must be a direct child (no overflow-x-hidden parent) */}
+    <div className="pb-6">
+      {/* Sticky filter + search bar */}
       <div
         ref={menuSectionRef}
         style={{ scrollMarginTop: 'var(--site-header-height)' }}
-        className={`sticky top-[var(--site-header-height)] z-[100] bg-white px-4 pb-3 pt-2 border-b border-ink-200/70 transition-shadow duration-200 ${
+        className={`sticky top-[var(--site-header-height)] z-[100] bg-white px-4 pb-2 pt-0 border-b border-ink-200/70 transition-shadow duration-200 ${
           showStickyShadow ? 'shadow-[0_2px_8px_rgba(0,0,0,0.06)]' : ''
         }`}
       >
         <div className="mx-auto max-w-6xl">
           <CategoryFilter active={category} onChange={setCategory} />
-          <div className="mt-3">
+          <div className="mt-2">
             <SearchBar
               value={search}
               onChange={setSearch}
@@ -181,7 +181,7 @@ export default function MenuExperience({ mode = 'menu' }) {
       </div>
 
       {/* Scrollable content */}
-      <div className="mx-auto max-w-6xl px-3 pb-24 pt-4 sm:px-6">
+      <div className="relative z-0 mx-auto max-w-6xl px-3 pb-24 pt-3 sm:px-6">
         <div className={`grid items-start gap-6 ${hasDesktopCart ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : 'xl:grid-cols-1'}`}>
           <div className="min-w-0">
             {filtered.length > 0 ? (

@@ -4,6 +4,7 @@ import { MAX_DELIVERY_DISTANCE_KM, calculateDistanceKm } from '../../../lib/deli
 import { getRestaurantLocation } from '../../../lib/geocoding';
 import { normalizeOrder } from '../../../lib/order-status';
 import { getOrderingAvailability } from '../../../lib/scheduling';
+import { generateOrderAccessToken } from '../../../lib/order-access-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,22 +12,33 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
 };
 
+const MAX_NOTE_LENGTH = 500;
+const MAX_NAME_LENGTH = 100;
+const MAX_ADDRESS_LENGTH = 300;
+const VALID_ORDER_TYPES = ['delivery', 'Delivery', 'in-person'];
+const VALID_PACKAGING = ['rubber', 'paper'];
+const VALID_PAYMENT_METHODS = ['mobile_money', 'momo', 'card', 'cash'];
+
+function sanitizeString(value, maxLength) {
+  return String(value || '').trim().slice(0, maxLength);
+}
+
 function buildOrderPayload(body) {
   const now = new Date().toISOString();
   const orderId = body.id || Date.now().toString();
-  const deliveryFee = Number(body.deliveryFee || 0);
-  const packagingCost = Number(body.packagingCost || 0);
+  const deliveryFee = Math.max(0, Number(body.deliveryFee || 0));
+  const packagingCost = Math.max(0, Number(body.packagingCost || 0));
   const packagingLabel = body.packaging === 'paper' ? 'Paper Bag' : 'Rubber Bag';
   const orderItems = body.items.map((item) => ({
-    name: item.name,
-    price: item.price,
-    quantity: item.quantity,
-    category: item.category || 'mainPackages',
+    name: sanitizeString(item.name, 100),
+    price: Math.max(0, Number(item.price) || 0),
+    quantity: Math.max(1, Math.min(50, Math.floor(Number(item.quantity) || 1))),
+    category: sanitizeString(item.category, 50) || 'mainPackages',
   }));
 
   const noteSegments = ['[Online Order]'];
 
-  if (body.notes) noteSegments.push(body.notes.trim());
+  if (body.notes) noteSegments.push(sanitizeString(body.notes, MAX_NOTE_LENGTH));
   if (body.scheduleLabel) noteSegments.push(`Schedule: ${body.scheduleLabel}`);
   if (body.zoneName) noteSegments.push(`Zone: ${body.zoneName}`);
   if (body.addressLabel) noteSegments.push(`Address: ${body.addressLabel}`);
@@ -52,9 +64,9 @@ function buildOrderPayload(body) {
     processed_by: 'Online Order',
     user_role: 'customer',
     order_type: body.orderType,
-    customer_name: body.customerName || null,
-    customer_phone: body.customerPhone || null,
-    delivery_address: body.deliveryAddress || null,
+    customer_name: body.customerName ? sanitizeString(body.customerName, MAX_NAME_LENGTH) : null,
+    customer_phone: body.customerPhone ? sanitizeString(body.customerPhone, 15) : null,
+    delivery_address: body.deliveryAddress ? sanitizeString(body.deliveryAddress, MAX_ADDRESS_LENGTH) : null,
     notes: noteSegments.join(' | '),
     payment_amount: null,
     balance_given: null,
@@ -178,6 +190,22 @@ export async function POST(request) {
     return NextResponse.json({ message: 'Order items are required' }, { status: 400 });
   }
 
+  if (body.items.length > 50) {
+    return NextResponse.json({ message: 'Too many items in order' }, { status: 400 });
+  }
+
+  if (body.orderType && !VALID_ORDER_TYPES.includes(body.orderType)) {
+    return NextResponse.json({ message: 'Invalid order type' }, { status: 400 });
+  }
+
+  if (body.packaging && !VALID_PACKAGING.includes(body.packaging)) {
+    return NextResponse.json({ message: 'Invalid packaging option' }, { status: 400 });
+  }
+
+  if (body.total !== undefined && (typeof body.total !== 'number' || body.total < 0)) {
+    return NextResponse.json({ message: 'Invalid order total' }, { status: 400 });
+  }
+
   // Guest orders require name and phone at minimum
   if (isGuest && (!body.customerName?.trim() || !body.customerPhone?.trim())) {
     return NextResponse.json({ message: 'Name and phone are required for guest orders' }, { status: 400 });
@@ -206,5 +234,9 @@ export async function POST(request) {
     return NextResponse.json({ message: 'Failed to create order' }, { status: 500 });
   }
 
-  return NextResponse.json({ order: data });
+  const orderAccessToken = data.customer_phone
+    ? generateOrderAccessToken(data.id, data.customer_phone)
+    : null;
+
+  return NextResponse.json({ order: data, orderAccessToken });
 }

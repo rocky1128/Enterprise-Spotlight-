@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../lib/server-supabase';
-import { buildCustomerSessionToken } from '../../../../lib/customer-session';
+import { buildCustomerSessionToken } from '../../../../lib/customer-session-server';
 import { sanitizeCustomerProfile } from '../../../../lib/customer-profile';
 import { getAuthIdentifierType, normalizeAuthIdentifier } from '../../../../lib/auth-identity';
 import { hashPassword, validatePassword } from '../../../../lib/password';
+import { checkRateLimit } from '../../../../lib/rate-limit';
 
 function buildCustomerPayload({ fullName, identifier, password }) {
   const normalizedIdentifier = normalizeAuthIdentifier(identifier);
@@ -24,6 +25,15 @@ function buildCustomerPayload({ fullName, identifier, password }) {
 }
 
 export async function POST(request) {
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const rl = checkRateLimit(`signup:${ip}`, { maxAttempts: 5, windowMs: 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { message: 'Too many signup attempts. Please wait a minute and try again.' },
+      { status: 429, headers: { 'Retry-After': String(Math.ceil(rl.retryAfterMs / 1000)) } },
+    );
+  }
+
   const { fullName, identifier, password } = await request.json();
 
   if (!fullName?.trim()) {

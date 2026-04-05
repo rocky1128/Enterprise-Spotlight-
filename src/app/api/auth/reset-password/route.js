@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../lib/server-supabase';
-import { buildCustomerSessionToken } from '../../../../lib/customer-session';
+import { buildCustomerSessionToken } from '../../../../lib/customer-session-server';
 import { sanitizeCustomerProfile } from '../../../../lib/customer-profile';
 import { getAuthIdentifierType, normalizeAuthIdentifier } from '../../../../lib/auth-identity';
 import { hashPassword, validatePassword } from '../../../../lib/password';
+import { checkRateLimit } from '../../../../lib/rate-limit';
 
 const SUPPORT_PHONE = '0599767244';
 
@@ -12,6 +13,15 @@ function normalizeName(value = '') {
 }
 
 export async function POST(request) {
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const rl = checkRateLimit(`reset-pw:${ip}`, { maxAttempts: 3, windowMs: 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { message: 'Too many attempts. Please wait a minute and try again.' },
+      { status: 429, headers: { 'Retry-After': String(Math.ceil(rl.retryAfterMs / 1000)) } },
+    );
+  }
+
   const { identifier, fullName, password } = await request.json();
   const normalizedIdentifier = normalizeAuthIdentifier(identifier);
   const identifierType = getAuthIdentifierType(normalizedIdentifier);

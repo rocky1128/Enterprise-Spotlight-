@@ -98,7 +98,7 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <div className="alert-error mt-6">
+                <div className="alert-error mt-6" role="alert">
                   <p>{error}</p>
                   {errorCode === 'password_setup_required' && (
                     <div className="mt-3">
@@ -115,10 +115,11 @@ export default function LoginPage() {
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                  <label htmlFor="login-identifier" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
                     Email or phone number
                   </label>
                   <input
+                    id="login-identifier"
                     type="text"
                     value={form.identifier}
                     onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
@@ -132,7 +133,7 @@ export default function LoginPage() {
 
                 <div>
                   <div className="mb-1.5 flex items-center justify-between gap-3">
-                    <label className="block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                    <label htmlFor="login-password" className="block text-2xs font-semibold uppercase tracking-wider text-ink-500">
                       Password
                     </label>
                     <Link href={resetHref} className="text-xs font-semibold text-brand-600 transition-colors hover:text-brand-700">
@@ -140,6 +141,7 @@ export default function LoginPage() {
                     </Link>
                   </div>
                   <input
+                    id="login-password"
                     type="password"
                     value={form.password}
                     onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
