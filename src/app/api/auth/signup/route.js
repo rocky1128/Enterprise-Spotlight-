@@ -45,46 +45,53 @@ export async function POST(request) {
     return NextResponse.json({ message: passwordError }, { status: 400 });
   }
 
-  const { identifierType, normalizedIdentifier, customer } = buildCustomerPayload({ fullName, identifier, password });
+  try {
+    const normalizedIdentifier = normalizeAuthIdentifier(identifier);
+    const identifierType = getAuthIdentifierType(normalizedIdentifier);
 
-  if (!identifierType) {
-    return NextResponse.json({ message: 'Use a valid email address or Ghana phone number.' }, { status: 400 });
+    if (!identifierType) {
+      return NextResponse.json({ message: 'Use a valid email address or Ghana phone number.' }, { status: 400 });
+    }
+
+    const supabase = createServerSupabaseClient();
+    const identifierColumn = identifierType === 'email' ? 'email' : 'phone';
+
+    const { data: existingCustomer, error: existingError } = await supabase
+      .from('customers')
+      .select('id')
+      .eq(identifierColumn, normalizedIdentifier)
+      .maybeSingle();
+
+    if (existingError) {
+      return NextResponse.json({ message: 'Could not create your account right now.' }, { status: 500 });
+    }
+
+    if (existingCustomer) {
+      return NextResponse.json({ message: 'An account with that email or phone number already exists.' }, { status: 409 });
+    }
+
+    const { customer } = buildCustomerPayload({ fullName, identifier, password });
+
+    const { data, error } = await supabase
+      .from('customers')
+      .insert(customer)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      return NextResponse.json({ message: error?.message || 'Could not create your account right now.' }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      accessToken: buildCustomerSessionToken(data.id),
+      user: {
+        id: data.id,
+        email: data.email || null,
+        phone: data.phone || null,
+      },
+      profile: sanitizeCustomerProfile(data),
+    });
+  } catch (err) {
+    return NextResponse.json({ message: `Signup failed: ${err.message}` }, { status: 500 });
   }
-
-  const supabase = createServerSupabaseClient();
-  const identifierColumn = identifierType === 'email' ? 'email' : 'phone';
-
-  const { data: existingCustomer, error: existingError } = await supabase
-    .from('customers')
-    .select('id')
-    .eq(identifierColumn, normalizedIdentifier)
-    .maybeSingle();
-
-  if (existingError) {
-    return NextResponse.json({ message: 'Could not create your account right now.' }, { status: 500 });
-  }
-
-  if (existingCustomer) {
-    return NextResponse.json({ message: 'An account with that email or phone number already exists.' }, { status: 409 });
-  }
-
-  const { data, error } = await supabase
-    .from('customers')
-    .insert(customer)
-    .select('*')
-    .single();
-
-  if (error || !data) {
-    return NextResponse.json({ message: 'Could not create your account right now.' }, { status: 500 });
-  }
-
-  return NextResponse.json({
-    accessToken: buildCustomerSessionToken(data.id),
-    user: {
-      id: data.id,
-      email: data.email || null,
-      phone: data.phone || null,
-    },
-    profile: sanitizeCustomerProfile(data),
-  });
 }
