@@ -5,6 +5,8 @@ import { sanitizeCustomerProfile } from '../../../../lib/customer-profile';
 import { getAuthIdentifierType, normalizeAuthIdentifier } from '../../../../lib/auth-identity';
 import { hashPassword, validatePassword } from '../../../../lib/password';
 import { checkRateLimit } from '../../../../lib/rate-limit';
+import { generateOtp, hashOtp } from '../../../../lib/otp';
+import { sendOtpEmail } from '../../../../lib/email';
 
 function buildCustomerPayload({ fullName, identifier, password }) {
   const normalizedIdentifier = normalizeAuthIdentifier(identifier);
@@ -70,6 +72,57 @@ export async function POST(request) {
       return NextResponse.json({ message: 'An account with that email or phone number already exists.' }, { status: 409 });
     }
 
+    // --- EMAIL: send OTP instead of creating account immediately ---
+    if (identifierType === 'email') {
+      const otpEmailRl = checkRateLimit(`otp-send:${normalizedIdentifier}`, { maxAttempts: 3, windowMs: 60 * 1000 });
+      if (!otpEmailRl.allowed) {
+        return NextResponse.json(
+          { message: 'Verification code already sent. Please check your email or wait a moment.' },
+          { status: 429 },
+        );
+      }
+
+      const otpIpRl = checkRateLimit(`otp-send-ip:${ip}`, { maxAttempts: 10, windowMs: 60 * 60 * 1000 });
+      if (!otpIpRl.allowed) {
+        return NextResponse.json(
+          { message: 'Too many requests. Please try again later.' },
+          { status: 429 },
+        );
+      }
+
+      const otp = generateOtp();
+      const passwordHash = hashPassword(password);
+
+      // Upsert: replaces any existing pending OTP for this email
+      const { error: upsertError } = await supabase
+        .from('pending_otps')
+        .upsert({
+          email: normalizedIdentifier,
+          otp_hash: hashOtp(otp),
+          full_name: fullName.trim(),
+          password_hash: passwordHash,
+          attempts: 0,
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        }, { onConflict: 'email' });
+
+      if (upsertError) {
+        return NextResponse.json({ message: 'Could not start verification. Please try again.' }, { status: 500 });
+      }
+
+      try {
+        await sendOtpEmail(normalizedIdentifier, otp);
+      } catch {
+        return NextResponse.json({ message: 'Could not send verification email. Please try again.' }, { status: 500 });
+      }
+
+      return NextResponse.json({
+        pendingVerification: true,
+        identifierType: 'email',
+      });
+    }
+
+    // --- PHONE: create account immediately (no OTP) ---
     const { customer } = buildCustomerPayload({ fullName, identifier, password });
 
     const { data, error } = await supabase
@@ -79,7 +132,7 @@ export async function POST(request) {
       .single();
 
     if (error || !data) {
-      return NextResponse.json({ message: error?.message || 'Could not create your account right now.' }, { status: 500 });
+      return NextResponse.json({ message: 'Could not create your account right now.' }, { status: 500 });
     }
 
     return NextResponse.json({
@@ -91,7 +144,7 @@ export async function POST(request) {
       },
       profile: sanitizeCustomerProfile(data),
     });
-  } catch (err) {
+  } catch {
     return NextResponse.json({ message: 'Could not create your account right now.' }, { status: 500 });
   }
 }

@@ -138,6 +138,11 @@ export function AuthProvider({ children }) {
     });
     const data = await readAuthResponse(response, 'Could not create your account.');
 
+    // Email signups require OTP verification — don't persist session yet
+    if (data.pendingVerification) {
+      return data;
+    }
+
     const nextSession = {
       access_token: data.accessToken || '',
       user: data.user,
@@ -145,6 +150,36 @@ export function AuthProvider({ children }) {
 
     persistSession(nextSession, data.profile ?? null);
     return data;
+  };
+
+  const verifyOtp = async ({ email, code }) => {
+    const response = await fetch('/api/auth/verify-otp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, code }),
+    });
+    const data = await readAuthResponse(response, 'Could not verify your code.');
+
+    const nextSession = {
+      access_token: data.accessToken || '',
+      user: data.user,
+    };
+
+    persistSession(nextSession, data.profile ?? null);
+    return data;
+  };
+
+  const resendOtp = async ({ email }) => {
+    const response = await fetch('/api/auth/resend-otp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email }),
+    });
+    return readAuthResponse(response, 'Could not resend verification code.');
   };
 
   const signIn = async ({ identifier, password }) => {
@@ -229,6 +264,8 @@ export function AuthProvider({ children }) {
       accessToken: session?.access_token || null,
       loading,
       signUp,
+      verifyOtp,
+      resendOtp,
       signIn,
       setPassword,
       signOut,

@@ -1,11 +1,140 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../../context/AuthContext';
 import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/auth-identity';
+
+const RESEND_COOLDOWN_SECONDS = 60;
+
+function OtpStep({ email, onVerified, onBack }) {
+  const { verifyOtp, resendOtp } = useAuth();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  const [resending, setResending] = useState(false);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
+  const handleVerify = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    const trimmedCode = code.trim();
+    if (trimmedCode.length !== 6 || !/^\d{6}$/.test(trimmedCode)) {
+      return setError('Enter the 6-digit code from your email.');
+    }
+
+    setLoading(true);
+    try {
+      await verifyOtp({ email, code: trimmedCode });
+      onVerified();
+    } catch (err) {
+      setError(err.message || 'Verification failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (resendCooldown > 0 || resending) return;
+
+    setResending(true);
+    setError('');
+    try {
+      await resendOtp({ email });
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      setCode('');
+    } catch (err) {
+      setError(err.message || 'Could not resend code.');
+    } finally {
+      setResending(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="mb-6">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50">
+          <svg className="h-7 w-7 text-brand-600" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
+          </svg>
+        </div>
+        <h2 className="text-2xl font-bold tracking-tight text-ink-900">Check your email</h2>
+        <p className="mt-2 text-sm text-ink-500">
+          We sent a 6-digit code to <span className="font-semibold text-ink-700">{email}</span>
+        </p>
+      </div>
+
+      {error && (
+        <div className="alert-error mb-4" role="alert">{error}</div>
+      )}
+
+      <form onSubmit={handleVerify} className="space-y-4">
+        <div>
+          <label htmlFor="otp-code" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+            Verification code
+          </label>
+          <input
+            ref={inputRef}
+            id="otp-code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="000000"
+            className="input-field text-center text-2xl font-bold tracking-[0.3em] tabular-nums"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading || code.length !== 6}
+          className="btn-green w-full"
+        >
+          {loading ? 'Verifying...' : 'Verify and create account'}
+        </button>
+      </form>
+
+      <div className="mt-6 flex flex-col items-center gap-3">
+        <button
+          type="button"
+          onClick={handleResend}
+          disabled={resendCooldown > 0 || resending}
+          className="text-sm font-medium text-brand-600 transition-colors hover:text-brand-700 disabled:text-ink-400 disabled:cursor-default"
+        >
+          {resending
+            ? 'Sending...'
+            : resendCooldown > 0
+              ? `Resend code in ${resendCooldown}s`
+              : 'Resend code'}
+        </button>
+
+        <button
+          type="button"
+          onClick={onBack}
+          className="text-sm text-ink-500 transition-colors hover:text-ink-700"
+        >
+          Use a different email
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function SignupPage() {
   const router = useRouter();
@@ -13,6 +142,8 @@ export default function SignupPage() {
   const [form, setForm] = useState({ fullName: '', identifier: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [step, setStep] = useState('form');
+  const [pendingEmail, setPendingEmail] = useState('');
 
   useEffect(() => {
     router.prefetch('/menu');
@@ -34,17 +165,33 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
-      await signUp({
+      const data = await signUp({
         identifier: normalizeAuthIdentifier(form.identifier),
         fullName: form.fullName.trim(),
         password: form.password,
       });
+
+      if (data.pendingVerification) {
+        setPendingEmail(normalizeAuthIdentifier(form.identifier));
+        setStep('otp');
+        return;
+      }
+
       router.push('/menu');
     } catch (err) {
       setError(err.message || 'Something went wrong');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleOtpVerified = () => {
+    router.push('/menu');
+  };
+
+  const handleBackToForm = () => {
+    setStep('form');
+    setError('');
   };
 
   return (
@@ -75,85 +222,97 @@ export default function SignupPage() {
               </div>
             </div>
 
-            <h1 className="mt-10 text-3xl font-bold tracking-tight">Create your account</h1>
+            <h1 className="mt-10 text-3xl font-bold tracking-tight">
+              {step === 'otp' ? 'Verify your email' : 'Create your account'}
+            </h1>
           </div>
 
           <div className="px-6 py-8 sm:px-8 sm:py-10">
             <div className="mx-auto max-w-md">
-              <div>
-                <p className="text-sm font-medium text-ink-500">Join Komis Kenkey</p>
-                <h2 className="mt-1 text-3xl font-bold tracking-tight text-ink-900">Set up your details</h2>
-              </div>
+              {step === 'otp' ? (
+                <OtpStep
+                  email={pendingEmail}
+                  onVerified={handleOtpVerified}
+                  onBack={handleBackToForm}
+                />
+              ) : (
+                <>
+                  <div>
+                    <p className="text-sm font-medium text-ink-500">Join Komis Kenkey</p>
+                    <h2 className="mt-1 text-3xl font-bold tracking-tight text-ink-900">Set up your details</h2>
+                  </div>
 
-              {error && (
-                <div className="alert-error mt-6" role="alert">{error}</div>
+                  {error && (
+                    <div className="alert-error mt-6" role="alert">{error}</div>
+                  )}
+
+                  <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                    <div>
+                      <label htmlFor="signup-fullname" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Full name</label>
+                      <input
+                        id="signup-fullname"
+                        type="text"
+                        value={form.fullName}
+                        onChange={(e) => setForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                        placeholder="Kwame Asante"
+                        required
+                        autoFocus
+                        className="input-field"
+                        autoComplete="name"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="signup-identifier" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                        Email or phone number
+                      </label>
+                      <input
+                        id="signup-identifier"
+                        type="text"
+                        value={form.identifier}
+                        onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
+                        placeholder="your@email.com or 0241234567"
+                        required
+                        className="input-field"
+                        autoComplete="username"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="signup-password" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                        Password
+                      </label>
+                      <input
+                        id="signup-password"
+                        type="password"
+                        value={form.password}
+                        onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+                        placeholder="Create a password"
+                        required
+                        minLength={8}
+                        className="input-field"
+                        autoComplete="new-password"
+                      />
+                      <p className="mt-1 text-xs text-ink-400">At least 8 characters with uppercase, lowercase, and a number.</p>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={loading || !form.fullName || !form.identifier || !form.password}
+                      className="btn-green w-full !mt-6"
+                    >
+                      {loading ? 'Creating account...' : 'Create account'}
+                    </button>
+                  </form>
+
+                  <p className="mt-6 text-center text-base text-ink-500">
+                    Already have an account?{' '}
+                    <Link href="/auth/login" className="font-semibold text-brand-600 transition-colors hover:text-brand-700">
+                      Log in
+                    </Link>
+                  </p>
+                </>
               )}
-
-              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label htmlFor="signup-fullname" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">Full name</label>
-                  <input
-                    id="signup-fullname"
-                    type="text"
-                    value={form.fullName}
-                    onChange={(e) => setForm((prev) => ({ ...prev, fullName: e.target.value }))}
-                    placeholder="Kwame Asante"
-                    required
-                    autoFocus
-                    className="input-field"
-                    autoComplete="name"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="signup-identifier" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
-                    Email or phone number
-                  </label>
-                  <input
-                    id="signup-identifier"
-                    type="text"
-                    value={form.identifier}
-                    onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
-                    placeholder="your@email.com or 0241234567"
-                    required
-                    className="input-field"
-                    autoComplete="username"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="signup-password" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
-                    Password
-                  </label>
-                  <input
-                    id="signup-password"
-                    type="password"
-                    value={form.password}
-                    onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
-                    placeholder="Create a password"
-                    required
-                    minLength={8}
-                    className="input-field"
-                    autoComplete="new-password"
-                  />
-                  <p className="mt-1 text-xs text-ink-400">At least 8 characters with uppercase, lowercase, and a number.</p>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading || !form.fullName || !form.identifier || !form.password}
-                  className="btn-green w-full !mt-6"
-                >
-                  {loading ? 'Creating account...' : 'Create account'}
-                </button>
-              </form>
-
-              <p className="mt-6 text-center text-base text-ink-500">
-                Already have an account?{' '}
-                <Link href="/auth/login" className="font-semibold text-brand-600 transition-colors hover:text-brand-700">
-                  Log in
-                </Link>
-              </p>
             </div>
           </div>
         </div>
