@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
 import { sanitizeCustomerProfile } from '../../../lib/customer-profile';
 
 export async function GET(request) {
@@ -9,7 +9,7 @@ export async function GET(request) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('customers')
     .select('*')
@@ -40,7 +40,7 @@ export async function PATCH(request) {
     return NextResponse.json({ message: 'Full name and phone are required' }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('customers')
     .update(updates)

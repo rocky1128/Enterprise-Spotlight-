@@ -25,11 +25,8 @@ async function readJson(response, fallbackMessage) {
 function buildOrderQueryParams(options = {}) {
   const searchParams = new URLSearchParams();
 
-  // Prefer secure token over phone
   if (options.orderAccessToken) {
     searchParams.set('token', options.orderAccessToken);
-  } else if (options.phone) {
-    searchParams.set('phone', options.phone);
   }
 
   return searchParams;
@@ -69,6 +66,20 @@ export async function getMyOrders(accessToken) {
 
   const data = await readJson(response, 'Failed to load orders');
   return data.orders || [];
+}
+
+export async function lookupGuestOrder(orderId, phone) {
+  const response = await fetch('/api/orders/lookup', {
+    method: 'POST',
+    headers: buildHeaders(null, true),
+    body: JSON.stringify({ orderId, phone }),
+  });
+
+  const data = await readJson(response, 'Failed to look up order');
+  return {
+    order: data.order ?? null,
+    orderAccessToken: data.orderAccessToken || null,
+  };
 }
 
 export async function getOrderById(orderId, options = {}) {

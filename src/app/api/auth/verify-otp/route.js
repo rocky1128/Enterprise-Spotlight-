@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '../../../../lib/server-supabase';
+import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 import { buildCustomerSessionToken } from '../../../../lib/customer-session-server';
 import { sanitizeCustomerProfile } from '../../../../lib/customer-profile';
 import { verifyOtp } from '../../../../lib/otp';
@@ -41,7 +41,7 @@ export async function POST(request) {
     return NextResponse.json({ message: 'Enter a valid 6-digit code.' }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
 
   // Look up the pending OTP (only non-expired)
   const { data: pending, error: pendingError } = await supabase

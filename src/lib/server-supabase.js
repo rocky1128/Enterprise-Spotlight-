@@ -4,6 +4,7 @@ import { verifyAndExtractCustomerId } from './customer-session-server';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 async function noStoreFetch(input, init = {}) {
   return fetch(input, {
@@ -45,6 +46,22 @@ export function createServerSupabaseClient(accessToken) {
   }
 
   return createClient(supabaseUrl, supabaseAnonKey, buildOptions(accessToken));
+}
+
+export function createServiceSupabaseClient() {
+  if (!supabaseUrl || !supabaseServiceRoleKey) {
+    throw new Error('Missing Supabase service role configuration');
+  }
+
+  return createClient(supabaseUrl, supabaseServiceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+    global: {
+      fetch: noStoreFetch,
+    },
+  });
 }
 
 export function getAccessTokenFromRequest(request) {

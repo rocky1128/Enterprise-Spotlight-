@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { createClient } from '@supabase/supabase-js';
 import { verifyPaystackTransaction } from '../../../../lib/paystack-server';
+import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 
 /**
  * POST /api/paystack/webhook
@@ -11,15 +11,9 @@ import { verifyPaystackTransaction } from '../../../../lib/paystack-server';
  */
 export async function POST(request) {
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!secretKey) {
     return NextResponse.json({ error: 'Not configured' }, { status: 500 });
-  }
-
-  if (!supabaseUrl || !supabaseKey) {
-    return NextResponse.json({ error: 'Supabase not configured' }, { status: 500 });
   }
 
   // Verify webhook signature
@@ -50,7 +44,7 @@ export async function POST(request) {
         return NextResponse.json({ received: true });
       }
 
-      const supabase = createClient(supabaseUrl, supabaseKey);
+      const supabase = createServiceSupabaseClient();
 
       const orderId = verification.orderId || metadata?.order_id || metadata?.orderId;
       if (!orderId) {
