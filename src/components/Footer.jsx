@@ -93,12 +93,9 @@ export default function Footer() {
         </div>
 
         {/* Bottom bar */}
-        <div className="border-t border-white/[0.06] mt-12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="border-t border-white/[0.06] mt-12 pt-6 flex items-center justify-center">
           <p className="text-xs text-ink-500">
             &copy; {new Date().getFullYear()} Komis Kenkey. All rights reserved.
-          </p>
-          <p className="text-xs text-ink-500">
-            Payments secured by Paystack
           </p>
         </div>
       </div>

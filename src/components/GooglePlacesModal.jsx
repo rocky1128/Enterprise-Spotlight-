@@ -7,8 +7,8 @@ import { detectCurrentLocationAddress } from '../lib/current-location';
 import { resolveAddressSuggestion, searchAddressSuggestions } from '../lib/geocoding';
 
 const KITCHEN = {
-  latitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LATITUDE) || 5.636,
-  longitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LONGITUDE) || -0.1634,
+  latitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LATITUDE) || 5.6382923,
+  longitude: Number(process.env.NEXT_PUBLIC_RESTAURANT_LONGITUDE) || -0.1536789,
 };
 
 function calcDeliveryFeeFromCoords(lat, lng) {
@@ -221,7 +221,7 @@ export default function GooglePlacesModal({ isOpen, onClose }) {
         {!preview && !hasTypedQuery && !status && !searchError && (
           <div className="mt-3 rounded-2xl border border-dashed border-ink-200 bg-surface-50 px-4 py-3">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Search tips</p>
-            <p className="mt-1 text-sm text-ink-600">Type a street, area, or landmark to see Google place matches nearby.</p>
+            <p className="mt-1 text-sm text-ink-600">Type a street, area, or landmark to see address suggestions nearby.</p>
           </div>
         )}
 

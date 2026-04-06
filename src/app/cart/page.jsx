@@ -17,8 +17,8 @@ import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
 const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
 
 const PAYMENT_OPTIONS = [
-  { key: 'mobile_money', label: 'Mobile Money', sub: 'MTN, Telecel or AirtelTigo via Paystack', channels: ['mobile_money'] },
-  { key: 'card', label: 'Credit / Debit Card', sub: 'Visa or Mastercard via Paystack', channels: ['card'] },
+  { key: 'mobile_money', label: 'Mobile Money', sub: 'MTN, Telecel or AirtelTigo', channels: ['mobile_money'] },
+  { key: 'card', label: 'Credit / Debit Card', sub: 'Visa or Mastercard', channels: ['card'] },
 ];
 
 function SectionCard({ children, className = '' }) {
@@ -651,7 +651,7 @@ export default function CartPage() {
               {isProcessing ? (
                 <>
                   <div className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                  Opening Paystack...
+                  Processing payment...
                 </>
               ) : (
                 `Place Order · ${formatPrice(finalTotal)}`
