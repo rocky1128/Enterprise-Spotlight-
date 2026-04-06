@@ -100,7 +100,7 @@ export default function Header() {
   const locationDropdownRef = useRef(null);
   const [dropdownPos, setDropdownPos] = useState({ top: 0, right: LOCATION_DROPDOWN_MARGIN });
   const [isClient, setIsClient] = useState(false);
-  const isAuthPage = pathname.startsWith('/auth') || pathname.startsWith('/rider');
+  const isAuthPage = pathname.startsWith('/auth');
 
   useRoutePrefetch(isAuthenticated
     ? ['/', '/menu', '/track', '/cart', '/profile', '/checkout']

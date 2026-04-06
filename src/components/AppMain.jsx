@@ -5,8 +5,7 @@ import { usePathname } from 'next/navigation';
 function hidesBottomNav(pathname = '') {
   return pathname.startsWith('/auth')
     || pathname.startsWith('/checkout')
-    || pathname.startsWith('/order')
-    || pathname.startsWith('/rider');
+    || pathname.startsWith('/order');
 }
 
 export default function AppMain({ children }) {
