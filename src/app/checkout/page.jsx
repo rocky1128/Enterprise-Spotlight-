@@ -20,14 +20,14 @@ const PAYMENT_OPTIONS = [
   {
     key: 'mobile_money',
     label: 'Mobile Money',
-    helper: 'Pay with MTN, Telecel, or AirtelTigo in Paystack.',
+    helper: 'Pay with MTN, Telecel, or AirtelTigo.',
     channels: ['mobile_money'],
     enabled: true,
   },
   {
     key: 'card',
     label: 'Credit Card',
-    helper: 'Use Visa or Mastercard in Paystack.',
+    helper: 'Use Visa or Mastercard.',
     channels: ['card'],
     enabled: true,
   },
@@ -82,7 +82,7 @@ function StickyCheckoutBar({ step, total, isProcessing, actionLabel, onAction })
           disabled={isProcessing}
           className="btn-green !min-w-[210px] !rounded-full !px-5 !py-4 !text-base"
         >
-          {isProcessing ? 'Opening Paystack...' : actionLabel}
+          {isProcessing ? 'Processing payment...' : actionLabel}
         </button>
       </div>
     </div>
@@ -760,7 +760,7 @@ export default function CheckoutPage() {
           <div className="space-y-5">
             <CheckoutCard
               title="Choose payment method"
-              description="Select how you want Paystack to open."
+              description="Select your preferred payment method."
               icon={(
                 <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25V7.5A2.25 2.25 0 0018.75 5.25h-13.5A2.25 2.25 0 003 7.5v9A2.25 2.25 0 005.25 18.75h13.5A2.25 2.25 0 0021 16.5v-.75M3 9.75h18" />
@@ -785,7 +785,7 @@ export default function CheckoutPage() {
                 disabled={isProcessing}
                 className="mt-5 w-full rounded-full bg-brand-500 px-6 py-5 text-base font-bold text-white transition-colors hover:bg-brand-600 disabled:opacity-60 lg:text-xl"
               >
-                {isProcessing ? 'Opening Paystack...' : `Place Order • ${formatPrice(Math.max(0, total - loyaltyDiscount - referralDiscount))}`}
+                {isProcessing ? 'Processing payment...' : `Place Order • ${formatPrice(Math.max(0, total - loyaltyDiscount - referralDiscount))}`}
               </button>
             </CheckoutCard>
             <CheckoutCard
