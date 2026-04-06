@@ -3,11 +3,12 @@ import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 import { normalizeOrder } from '../../../../lib/order-status';
 import { generateOrderAccessToken } from '../../../../lib/order-access-token';
 import { checkRateLimit } from '../../../../lib/rate-limit';
+import { normalizeGhanaPhone } from '../../../../lib/ghana-phone';
 
 export const dynamic = 'force-dynamic';
 
 function normalizePhone(value = '') {
-  return String(value).replace(/\s/g, '');
+  return normalizeGhanaPhone(value) || String(value || '').replace(/\s/g, '');
 }
 
 export async function POST(request) {

@@ -11,9 +11,8 @@ import { getMyOrders } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getZoneById } from '../../lib/delivery';
 import { getCustomerOrderProgress, isCustomerOrderComplete } from '../../lib/order-status';
+import { formatGhanaPhoneForDisplay, isValidGhanaPhone, normalizeGhanaPhone } from '../../lib/ghana-phone';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
-
-const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
 
 function formatOrderItemSummary(items) {
   if (Array.isArray(items) && items.length > 0) {
@@ -77,7 +76,7 @@ export default function ProfilePage() {
   useEffect(() => {
     setForm({
       fullName: profile?.full_name || '',
-      phone: profile?.phone || '',
+      phone: formatGhanaPhoneForDisplay(profile?.phone || ''),
     });
   }, [profile?.full_name, profile?.phone]);
 
@@ -150,7 +149,7 @@ export default function ProfilePage() {
   };
 
   const handleSaveProfile = async () => {
-    const normalizedPhone = form.phone.replace(/\s/g, '');
+    const normalizedPhone = normalizeGhanaPhone(form.phone);
     const trimmedName = form.fullName.trim();
 
     if (!trimmedName) {
@@ -158,7 +157,7 @@ export default function ProfilePage() {
       return;
     }
 
-    if (!GHANA_PHONE_REGEX.test(normalizedPhone)) {
+    if (!isValidGhanaPhone(form.phone)) {
       setFormError('Enter a valid Ghana phone number, e.g. 0241234567.');
       return;
     }
@@ -174,7 +173,7 @@ export default function ProfilePage() {
       setCustomerInfo((current) => ({
         ...current,
         name: trimmedName,
-        phone: normalizedPhone,
+        phone: formatGhanaPhoneForDisplay(normalizedPhone),
       }));
       setIsEditing(false);
       showToast('Profile updated', 'success');
@@ -291,7 +290,7 @@ export default function ProfilePage() {
               value={form.phone}
               onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))}
               className="input-field"
-              placeholder="024 123 4567"
+              placeholder="0241234567 or +233241234567"
             />
           </div>
 
@@ -301,7 +300,7 @@ export default function ProfilePage() {
             </button>
             <button
               onClick={() => {
-                setForm({ fullName: profile?.full_name || '', phone: profile?.phone || '' });
+                setForm({ fullName: profile?.full_name || '', phone: formatGhanaPhoneForDisplay(profile?.phone || '') });
                 setFormError('');
                 setIsEditing(false);
               }}

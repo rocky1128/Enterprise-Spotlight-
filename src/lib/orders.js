@@ -12,16 +12,6 @@ function buildHeaders(accessToken, includeJson = false) {
   return headers;
 }
 
-async function readJson(response, fallbackMessage) {
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || fallbackMessage);
-  }
-
-  return data;
-}
-
 function buildOrderQueryParams(options = {}) {
   const searchParams = new URLSearchParams();
 
@@ -30,6 +20,16 @@ function buildOrderQueryParams(options = {}) {
   }
 
   return searchParams;
+}
+
+async function readJson(response, fallbackMessage) {
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.message || fallbackMessage);
+  }
+
+  return data;
 }
 
 export async function createOrder(payload, accessToken) {
@@ -43,10 +43,15 @@ export async function createOrder(payload, accessToken) {
   return { order: data.order, orderAccessToken: data.orderAccessToken || null };
 }
 
-export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, accessToken, paymentMethod = null) {
-  const response = await fetch(`/api/orders/${orderId}/confirm-payment`, {
+export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, options = {}, paymentMethod = null) {
+  const normalizedOptions = typeof options === 'string'
+    ? { accessToken: options }
+    : (options || {});
+  const searchParams = buildOrderQueryParams(normalizedOptions);
+  const query = searchParams.toString();
+  const response = await fetch(`/api/orders/${orderId}/confirm-payment${query ? `?${query}` : ''}`, {
     method: 'POST',
-    headers: buildHeaders(accessToken, true),
+    headers: buildHeaders(normalizedOptions.accessToken, true),
     body: JSON.stringify({
       paymentReference,
       paymentAmount,

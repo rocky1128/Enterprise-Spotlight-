@@ -1,21 +1,13 @@
 import { NextResponse } from 'next/server';
 import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 import { normalizeAuthIdentifier } from '../../../../lib/auth-identity';
+import { normalizeGhanaPhone } from '../../../../lib/ghana-phone';
 import { hashPassword, validatePassword } from '../../../../lib/password';
 import { checkRateLimit } from '../../../../lib/rate-limit';
 import { generateOtp, hashOtp } from '../../../../lib/otp';
 import { sendOtpEmail } from '../../../../lib/email';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
-const GHANA_PHONE_REGEX = /^(?:\+233\d{9}|0\d{9})$/;
-
-/** Normalize a Ghana phone number to +233 format */
-function normalizePhone(raw) {
-  const digits = raw.replace(/[\s\-()]/g, '');
-  if (digits.startsWith('0')) return `+233${digits.slice(1)}`;
-  if (digits.startsWith('233')) return `+${digits}`;
-  return digits; // already +233...
-}
 
 export async function POST(request) {
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
@@ -38,11 +30,10 @@ export async function POST(request) {
     return NextResponse.json({ message: 'Enter a valid email address.' }, { status: 400 });
   }
 
-  const trimmedPhone = (phone || '').replace(/[\s\-()]/g, '');
-  if (!trimmedPhone || !GHANA_PHONE_REGEX.test(trimmedPhone)) {
+  const normalizedPhone = normalizeGhanaPhone(phone);
+  if (!normalizedPhone) {
     return NextResponse.json({ message: 'Enter a valid Ghana phone number (e.g. 0241234567).' }, { status: 400 });
   }
-  const normalizedPhone = normalizePhone(trimmedPhone);
 
   const passwordError = validatePassword(password);
   if (passwordError) {

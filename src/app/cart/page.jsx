@@ -12,9 +12,8 @@ import { formatPrice } from '../../lib/menu-data';
 import { createOrder, confirmOrderPayment } from '../../lib/orders';
 import { generateReference, initiatePayment, preloadPaymentClient } from '../../lib/paystack';
 import { formatScheduleLabel } from '../../lib/scheduling';
+import { formatGhanaPhoneForDisplay, isValidGhanaPhone, normalizeGhanaPhone } from '../../lib/ghana-phone';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
-
-const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
 
 const PAYMENT_OPTIONS = [
   { key: 'mobile_money', label: 'Mobile Money', sub: 'MTN, Telecel or AirtelTigo', channels: ['mobile_money'] },
@@ -92,7 +91,7 @@ export default function CartPage() {
 
   useEffect(() => {
     if (!contactName && profile?.full_name) setContactName(profile.full_name);
-    if (!contactPhone && profile?.phone) setContactPhone(profile.phone);
+    if (!contactPhone && profile?.phone) setContactPhone(formatGhanaPhoneForDisplay(profile.phone));
   }, [profile?.full_name, profile?.phone]);
 
   const totalDiscount = promoDiscount;
@@ -129,7 +128,7 @@ export default function CartPage() {
     const next = {};
     if (!contactName.trim()) next.name = 'Required';
     if (!contactPhone.trim()) next.phone = 'Required';
-    else if (!GHANA_PHONE_REGEX.test(contactPhone.replace(/\s/g, ''))) next.phone = 'Enter a valid Ghana number (e.g. 0241234567)';
+    else if (!isValidGhanaPhone(contactPhone)) next.phone = 'Enter a valid Ghana number (e.g. 0241234567)';
     if (orderType === 'delivery' && !customerInfo.address.trim()) next.address = 'Add a delivery address';
     else if (orderType === 'delivery' && (!customerInfo.latitude || !customerInfo.longitude)) next.address = 'Select your delivery location so we can confirm coverage';
     if (orderType === 'delivery' && deliveryRestricted) next.orderType = deliveryZone.restrictionMessage;
@@ -145,7 +144,7 @@ export default function CartPage() {
     setPaymentError('');
 
     try {
-      const normalizedPhone = contactPhone.replace(/\s/g, '');
+      const normalizedPhone = normalizeGhanaPhone(contactPhone);
       const paymentReference = generateReference();
       const scheduleLabel = schedule.type === 'slot' && schedule.slot ? formatScheduleLabel(schedule.slot) : 'ASAP';
       const selectedPaymentOption = PAYMENT_OPTIONS.find((o) => o.key === paymentMethod);
@@ -489,7 +488,7 @@ export default function CartPage() {
                 type="tel"
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
-                placeholder="Phone number (e.g. 0241234567)"
+                placeholder="Phone number (e.g. 0241234567 or +233241234567)"
                 className={`w-full rounded-xl border px-3 py-2.5 text-sm text-ink-900 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-400 ${errors.phone ? 'border-red-400' : 'border-ink-200'}`}
               />
               {errors.phone && <p className="mt-1 text-xs text-red-500">{errors.phone}</p>}

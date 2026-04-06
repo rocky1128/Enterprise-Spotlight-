@@ -1,8 +1,19 @@
+import { normalizeGhanaPhone } from './ghana-phone';
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
-const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
 
 export function normalizeAuthIdentifier(value = '') {
-  return value.trim().replace(/\s/g, '');
+  const normalized = value.trim().replace(/\s/g, '');
+
+  if (!normalized) {
+    return '';
+  }
+
+  if (EMAIL_REGEX.test(normalized)) {
+    return normalized;
+  }
+
+  return normalizeGhanaPhone(normalized) || normalized;
 }
 
 export function getAuthIdentifierType(value = '') {
@@ -10,7 +21,7 @@ export function getAuthIdentifierType(value = '') {
 
   if (!normalized) return null;
   if (EMAIL_REGEX.test(normalized)) return 'email';
-  if (GHANA_PHONE_REGEX.test(normalized)) return 'phone';
+  if (normalizeGhanaPhone(normalized)) return 'phone';
   return null;
 }
 

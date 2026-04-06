@@ -419,7 +419,12 @@ function OrderContent() {
             const response = await fetch(`/api/paystack/verify?reference=${transaction.reference}`, { cache: 'no-store' });
             const data = await response.json();
             if (data.success) {
-              const updatedOrder = await confirmOrderPayment(order.id, transaction.reference, data.amount, accessToken);
+              const updatedOrder = await confirmOrderPayment(
+                order.id,
+                transaction.reference,
+                data.amount,
+                { accessToken, orderAccessToken },
+              );
               setOrder(updatedOrder);
               showToast('Payment confirmed', 'success');
               setPaymentMessage('');
