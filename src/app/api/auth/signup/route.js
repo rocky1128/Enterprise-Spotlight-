@@ -7,7 +7,7 @@ import { generateOtp, hashOtp } from '../../../../lib/otp';
 import { sendOtpEmail } from '../../../../lib/email';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
-const GHANA_PHONE_REGEX = /^(?:\+233|0)(2[034567]|5[0456])\d{7}$/;
+const GHANA_PHONE_REGEX = /^(?:\+233\d{9}|0\d{9})$/;
 
 /** Normalize a Ghana phone number to +233 format */
 function normalizePhone(raw) {

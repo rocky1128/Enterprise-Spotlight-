@@ -162,7 +162,7 @@ export default function SignupPage() {
     }
 
     const trimmedPhone = form.phone.replace(/[\s\-()]/g, '');
-    if (!trimmedPhone || !/^(?:\+233|0)(2[034567]|5[0456])\d{7}$/.test(trimmedPhone)) {
+    if (!trimmedPhone || !/^(?:\+233\d{9}|0\d{9})$/.test(trimmedPhone)) {
       return setError('Enter a valid Ghana phone number (e.g. 0241234567)');
     }
 
@@ -302,7 +302,6 @@ export default function SignupPage() {
                         className="input-field"
                         autoComplete="tel"
                       />
-                      <p className="mt-1 text-xs text-ink-400">Ghana phone number for delivery updates.</p>
                     </div>
 
                     <div>
