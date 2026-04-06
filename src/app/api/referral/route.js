@@ -46,7 +46,16 @@ export async function GET(request) {
 
 // POST: validate a referral code at checkout
 export async function POST(request) {
-  const { code, action } = await request.json();
+  let code;
+  let action;
+
+  try {
+    const body = await request.json();
+    code = body.code;
+    action = body.action;
+  } catch {
+    return NextResponse.json({ message: 'Invalid request body' }, { status: 400 });
+  }
 
   if (!code) {
     return NextResponse.json({ message: 'Referral code is required' }, { status: 400 });
@@ -80,7 +89,7 @@ export async function POST(request) {
     const currentBalance = existing?.points_balance ?? 0;
     const currentLifetime = existing?.lifetime_points ?? 0;
 
-    await supabase
+    const { error: upsertError } = await supabase
       .from('loyalty_points')
       .upsert({
         customer_id: referrer.id,
@@ -88,6 +97,10 @@ export async function POST(request) {
         lifetime_points: currentLifetime + REFERRER_BONUS_POINTS,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'customer_id' });
+
+    if (upsertError) {
+      return NextResponse.json({ message: 'Could not award referral bonus' }, { status: 500 });
+    }
 
     return NextResponse.json({ success: true, discount: REFERRAL_DISCOUNT });
   }

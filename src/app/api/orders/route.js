@@ -48,6 +48,10 @@ function buildOrderPayload(body) {
     category: sanitizeString(item.category, 50) || 'mainPackages',
   }));
 
+  // Server-side total recalculation to prevent tampering
+  const itemsSubtotal = orderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const serverTotal = itemsSubtotal + deliveryFee + packagingCost;
+
   const noteSegments = ['[Online Order]'];
 
   if (body.notes) noteSegments.push(sanitizeString(body.notes, MAX_NOTE_LENGTH));
@@ -71,7 +75,7 @@ function buildOrderPayload(body) {
     last_modified: now,
     items: orderItems,
     bundles: [{ id: Date.now(), name: 'Online Order', items: orderItems }],
-    total: Number(body.total),
+    total: serverTotal,
     status: 'pending_payment',
     processed_by: 'Online Order',
     user_role: 'customer',

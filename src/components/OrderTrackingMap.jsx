@@ -276,7 +276,7 @@ export default function OrderTrackingMap({ restaurantLocation, customerLocation,
 
   // Update rider marker position when it changes — smooth animation
   useEffect(() => {
-    if (!mapRef.current || !mapReady) return;
+    if (!mapRef.current || !mapReady) return undefined;
 
     // Rider location disappeared — remove marker
     if (!rider) {
@@ -284,10 +284,11 @@ export default function OrderTrackingMap({ restaurantLocation, customerLocation,
         riderMarkerRef.current.remove();
         riderMarkerRef.current = null;
       }
-      return;
+      return undefined;
     }
 
     const newLngLat = [rider.longitude, rider.latitude];
+    let animationFrameId = null;
 
     if (riderMarkerRef.current) {
       // Smoothly animate the marker to the new position
@@ -314,11 +315,11 @@ export default function OrderTrackingMap({ restaurantLocation, customerLocation,
           riderMarkerRef.current.setLngLat([lng, lat]);
 
           if (progress < 1) {
-            requestAnimationFrame(animate);
+            animationFrameId = requestAnimationFrame(animate);
           }
         };
 
-        requestAnimationFrame(animate);
+        animationFrameId = requestAnimationFrame(animate);
       }
     } else if (window.mapboxgl) {
       // First time rider appears — create marker
@@ -335,6 +336,12 @@ export default function OrderTrackingMap({ restaurantLocation, customerLocation,
         map.fitBounds(mapBounds, { padding: 50, duration: 800 });
       }
     }
+
+    return () => {
+      if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+      }
+    };
   }, [rider?.latitude, rider?.longitude, mapReady]);
 
   return (

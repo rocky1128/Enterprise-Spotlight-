@@ -92,6 +92,6 @@ export async function POST(request) {
       profile: sanitizeCustomerProfile(data),
     });
   } catch (err) {
-    return NextResponse.json({ message: `Signup failed: ${err.message}` }, { status: 500 });
+    return NextResponse.json({ message: 'Could not create your account right now.' }, { status: 500 });
   }
 }
