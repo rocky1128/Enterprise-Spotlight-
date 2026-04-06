@@ -124,6 +124,11 @@ export default function Header() {
 
     return activeDeliveryAddress;
   }, [activeDeliveryAddress, detectedLocation]);
+  const mapPickerInitialLocation = {
+    fullAddress: detectedLocation?.fullAddress || customerInfo.address,
+    latitude: detectedLocation?.latitude || customerInfo.latitude,
+    longitude: detectedLocation?.longitude || customerInfo.longitude,
+  };
 
   const locationLabel = activeDeliveryLabel || 'Set location';
 
@@ -179,8 +184,8 @@ export default function Header() {
 
     try {
       const location = await detectCurrentLocationAddress({
-        targetAccuracy: 35,
-        minimumAcceptedAccuracy: 120,
+        targetAccuracy: 25,
+        minimumAcceptedAccuracy: 80,
         timeoutMs: 20000,
         maximumAge: 0,
       });
@@ -354,11 +359,7 @@ export default function Header() {
 
       {isMapPickerOpen && (
         <LocationMapPicker
-          initialLocation={{
-            fullAddress: customerInfo.address,
-            latitude: customerInfo.latitude,
-            longitude: customerInfo.longitude,
-          }}
+          initialLocation={mapPickerInitialLocation}
           restaurantLocation={restaurantLocation}
           onClose={() => setIsMapPickerOpen(false)}
           onConfirm={(location) => {

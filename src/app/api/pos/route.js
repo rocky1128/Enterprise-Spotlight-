@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServiceSupabaseClient } from '../../../lib/server-supabase';
 import { getPosUserFromRequest } from '../../../lib/pos-session';
+import { sendAssignedOrderPushNotification } from '../../../lib/rider-push';
 
 export const dynamic = 'force-dynamic';
 
@@ -311,27 +312,68 @@ async function deleteInventoryReset(supabase, payload) {
 
 async function upsertRiderAssignment(supabase, payload) {
   const { id, data: payloadData, ...rowPayload } = payload || {};
+  let previousAssignment = null;
 
   if (payload.id) {
+    const { data: existingAssignment } = await supabase
+      .from('rider_assignments')
+      .select('id, order_id, rider_id, status')
+      .eq('id', id)
+      .maybeSingle();
+
+    previousAssignment = existingAssignment || null;
+
     const { data, error } = await supabase
       .from('rider_assignments')
       .update(payloadData || rowPayload)
       .eq('id', id)
-      .select('id')
+      .select('id, order_id, rider_id, status')
       .single();
 
     if (error) throw error;
-    return data;
+
+    const shouldNotifyAssignedRider = data?.rider_id
+      && data?.status === 'assigned'
+      && (
+        !previousAssignment
+        || previousAssignment.rider_id !== data.rider_id
+        || previousAssignment.status !== 'assigned'
+      );
+
+    if (shouldNotifyAssignedRider) {
+      try {
+        await sendAssignedOrderPushNotification(supabase, {
+          orderId: data.order_id,
+          riderId: data.rider_id,
+        });
+      } catch (pushError) {
+        console.error('Assigned rider push error:', pushError);
+      }
+    }
+
+    return { id: data.id };
   }
 
   const { data, error } = await supabase
     .from('rider_assignments')
     .insert(rowPayload)
-    .select('id')
+    .select('id, order_id, rider_id, status')
     .single();
 
   if (error) throw error;
-  return data;
+
+  if (data?.rider_id && data?.status === 'assigned') {
+    try {
+      await sendAssignedOrderPushNotification(supabase, {
+        orderId: data.order_id,
+        riderId: data.rider_id,
+      });
+    } catch (pushError) {
+      console.error('Assigned rider push error:', pushError);
+    }
+  }
+
+  return { id: data.id };
 }
 
 export async function OPTIONS(request) {

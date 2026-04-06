@@ -213,6 +213,11 @@ export default function CheckoutPage() {
   const scheduleSummary = schedule.type === 'slot' && schedule.slot
     ? formatScheduleLabel(schedule.slot)
     : 'Pick a time';
+  const mapPickerInitialLocation = {
+    fullAddress: detectedLocation?.fullAddress || customerInfo.address,
+    latitude: detectedLocation?.latitude || customerInfo.latitude,
+    longitude: detectedLocation?.longitude || customerInfo.longitude,
+  };
 
   useRoutePrefetch(['/cart', '/menu', '/order', '/track']);
 
@@ -364,8 +369,8 @@ export default function CheckoutPage() {
 
     try {
       const location = await detectCurrentLocationAddress({
-        targetAccuracy: 35,
-        minimumAcceptedAccuracy: 120,
+        targetAccuracy: 25,
+        minimumAcceptedAccuracy: 80,
         timeoutMs: 20000,
         maximumAge: 0,
       });
@@ -1125,11 +1130,7 @@ export default function CheckoutPage() {
 
       {isMapPickerOpen && (
         <LocationMapPicker
-          initialLocation={{
-            fullAddress: customerInfo.address,
-            latitude: customerInfo.latitude,
-            longitude: customerInfo.longitude,
-          }}
+          initialLocation={mapPickerInitialLocation}
           restaurantLocation={restaurantLocation}
           onClose={() => setIsMapPickerOpen(false)}
           onConfirm={(location) => {
