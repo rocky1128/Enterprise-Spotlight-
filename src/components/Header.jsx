@@ -93,6 +93,8 @@ export default function Header() {
   const [locationStatus, setLocationStatus] = useState('');
   const [locationError, setLocationError] = useState('');
   const locationMenuRef = useRef(null);
+  const locationButtonRef = useRef(null);
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, right: 0 });
   const isAuthPage = pathname.startsWith('/auth') || pathname.startsWith('/rider');
 
   useRoutePrefetch(isAuthenticated
@@ -250,10 +252,15 @@ export default function Header() {
           <div className="hidden items-center gap-1.5 md:flex sm:gap-2">
             <div ref={locationMenuRef} className="relative">
               <button
+                ref={locationButtonRef}
                 type="button"
                 onClick={() => {
                   setLocationError('');
                   setLocationStatus('');
+                  if (locationButtonRef.current) {
+                    const rect = locationButtonRef.current.getBoundingClientRect();
+                    setDropdownPos({ top: rect.bottom + 8, right: window.innerWidth - rect.right });
+                  }
                   setIsLocationMenuOpen((current) => !current);
                 }}
                 className="inline-flex h-10 items-center gap-2 rounded-full border border-ink-200 bg-[#f6f4f1] px-2.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-[#efebe6] sm:px-3"
@@ -271,8 +278,8 @@ export default function Header() {
 
               {isLocationMenuOpen && (
                 <div
-                  className="absolute right-0 z-[9999] w-[260px] rounded-2xl border border-ink-200 bg-white p-4 shadow-float"
-                  style={{ top: 'calc(100% + 8px)' }}
+                  className="fixed z-[9999] w-[260px] rounded-2xl border border-ink-200 bg-white p-4 shadow-float"
+                  style={{ top: `${dropdownPos.top}px`, right: `${dropdownPos.right}px` }}
                 >
                   <p className="px-1 text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Delivery location</p>
                   <p className="mt-2 truncate px-1 text-sm font-semibold text-ink-900">{locationLabel}</p>
