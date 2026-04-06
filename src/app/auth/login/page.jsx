@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../../context/AuthContext';
-import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/auth-identity';
+import { normalizeAuthIdentifier } from '../../../lib/auth-identity';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -30,9 +30,9 @@ export default function LoginPage() {
     setError('');
     setErrorCode('');
 
-    const identifierError = getAuthIdentifierError(form.identifier);
-    if (identifierError) {
-      setError(identifierError);
+    const trimmedEmail = form.identifier.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(trimmedEmail)) {
+      setError('Enter a valid email address.');
       return;
     }
 
@@ -113,18 +113,18 @@ export default function LoginPage() {
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                 <div>
                   <label htmlFor="login-identifier" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
-                    Email or phone number
+                    Email address
                   </label>
                   <input
                     id="login-identifier"
-                    type="text"
+                    type="email"
                     value={form.identifier}
                     onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
-                    placeholder="your@email.com or 0241234567"
+                    placeholder="your@email.com"
                     required
                     autoFocus
                     className="input-field"
-                    autoComplete="username"
+                    autoComplete="email"
                   />
                 </div>
 

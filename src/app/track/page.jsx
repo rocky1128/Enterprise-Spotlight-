@@ -113,11 +113,13 @@ export default function TrackPage() {
   useEffect(() => {
     if (!orders.length) return undefined;
 
+    let mounted = true;
     const trackedOrderIds = new Set(orders.map((order) => order.id));
     const refreshTrackedOrders = async () => {
       try {
         if (isAuthenticated && accessToken) {
           const latestOrders = await getMyOrders(accessToken);
+          if (!mounted) return;
           setOrders(latestOrders);
           setSearched(true);
           await loadTrackingForOrders(latestOrders, guestOrderPhoneMap, accessToken);
@@ -137,6 +139,7 @@ export default function TrackPage() {
           }),
         );
 
+        if (!mounted) return;
         setOrders(latestOrders);
         await loadTrackingForOrders(latestOrders, guestOrderPhoneMap, null);
       } catch {
@@ -189,6 +192,7 @@ export default function TrackPage() {
     }
 
     return () => {
+      mounted = false;
       if (ordersChannel) {
         supabase.removeChannel(ordersChannel);
       }

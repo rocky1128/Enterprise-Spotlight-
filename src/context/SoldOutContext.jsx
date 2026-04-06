@@ -18,11 +18,14 @@ export function SoldOutProvider({ children }) {
   }
 
   useEffect(() => {
+    let mounted = true;
+
     // Initial fetch from POS inventory table
     supabase
       .from('inventory')
       .select('ingredient_id, item_name, current_stock')
       .then(({ data, error }) => {
+        if (!mounted) return;
         if (!error && data) {
           setSoldOutItems(buildSoldOutFromInventory(data));
         }
@@ -41,6 +44,7 @@ export function SoldOutProvider({ children }) {
             .from('inventory')
             .select('ingredient_id, item_name, current_stock')
             .then(({ data, error }) => {
+              if (!mounted) return;
               if (!error && data) {
                 setSoldOutItems(buildSoldOutFromInventory(data));
               }
@@ -49,7 +53,10 @@ export function SoldOutProvider({ children }) {
       )
       .subscribe();
 
-    return () => supabase.removeChannel(channel);
+    return () => {
+      mounted = false;
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const isSoldOut = (itemName) => soldOutItems.has(itemName);
