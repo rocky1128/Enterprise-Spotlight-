@@ -90,7 +90,7 @@ export async function POST(request) {
       id: customerId,
       full_name: pending.full_name,
       email: pending.email,
-      phone: null,
+      phone: pending.phone || null,
       password_hash: pending.password_hash,
       created_at: new Date().toISOString(),
     })

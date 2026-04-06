@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../../context/AuthContext';
-import { getAuthIdentifierError, normalizeAuthIdentifier } from '../../../lib/auth-identity';
+import { normalizeAuthIdentifier } from '../../../lib/auth-identity';
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -139,7 +139,7 @@ function OtpStep({ email, onVerified, onBack }) {
 export default function SignupPage() {
   const router = useRouter();
   const { signUp } = useAuth();
-  const [form, setForm] = useState({ fullName: '', identifier: '', password: '' });
+  const [form, setForm] = useState({ fullName: '', email: '', phone: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState('form');
@@ -155,8 +155,17 @@ export default function SignupPage() {
     setError('');
 
     if (!form.fullName.trim()) return setError('Full name is required');
-    const identifierError = getAuthIdentifierError(form.identifier);
-    if (identifierError) return setError(identifierError);
+
+    const trimmedEmail = form.email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(trimmedEmail)) {
+      return setError('Enter a valid email address');
+    }
+
+    const trimmedPhone = form.phone.replace(/[\s\-()]/g, '');
+    if (!trimmedPhone || !/^(?:\+233|0)(2[034567]|5[0456])\d{7}$/.test(trimmedPhone)) {
+      return setError('Enter a valid Ghana phone number (e.g. 0241234567)');
+    }
+
     if (!form.password.trim()) return setError('Password is required');
     if (form.password.length < 8) return setError('Password must be at least 8 characters');
     if (!/[A-Z]/.test(form.password)) return setError('Password must include at least one uppercase letter');
@@ -166,13 +175,14 @@ export default function SignupPage() {
     setLoading(true);
     try {
       const data = await signUp({
-        identifier: normalizeAuthIdentifier(form.identifier),
+        email: normalizeAuthIdentifier(form.email),
+        phone: form.phone.trim(),
         fullName: form.fullName.trim(),
         password: form.password,
       });
 
       if (data.pendingVerification) {
-        setPendingEmail(normalizeAuthIdentifier(form.identifier));
+        setPendingEmail(normalizeAuthIdentifier(form.email));
         setStep('otp');
         return;
       }
@@ -263,19 +273,36 @@ export default function SignupPage() {
                     </div>
 
                     <div>
-                      <label htmlFor="signup-identifier" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
-                        Email or phone number
+                      <label htmlFor="signup-email" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                        Email address
                       </label>
                       <input
-                        id="signup-identifier"
-                        type="text"
-                        value={form.identifier}
-                        onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
-                        placeholder="your@email.com or 0241234567"
+                        id="signup-email"
+                        type="email"
+                        value={form.email}
+                        onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
+                        placeholder="your@email.com"
                         required
                         className="input-field"
-                        autoComplete="username"
+                        autoComplete="email"
                       />
+                    </div>
+
+                    <div>
+                      <label htmlFor="signup-phone" className="mb-1.5 block text-2xs font-semibold uppercase tracking-wider text-ink-500">
+                        Phone number
+                      </label>
+                      <input
+                        id="signup-phone"
+                        type="tel"
+                        value={form.phone}
+                        onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
+                        placeholder="0241234567"
+                        required
+                        className="input-field"
+                        autoComplete="tel"
+                      />
+                      <p className="mt-1 text-xs text-ink-400">Ghana phone number for delivery updates.</p>
                     </div>
 
                     <div>
@@ -298,7 +325,7 @@ export default function SignupPage() {
 
                     <button
                       type="submit"
-                      disabled={loading || !form.fullName || !form.identifier || !form.password}
+                      disabled={loading || !form.fullName || !form.email || !form.phone || !form.password}
                       className="btn-green w-full !mt-6"
                     >
                       {loading ? 'Creating account...' : 'Create account'}

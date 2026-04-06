@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../lib/server-supabase';
 import { buildCustomerSessionToken } from '../../../../lib/customer-session-server';
 import { sanitizeCustomerProfile } from '../../../../lib/customer-profile';
-import { getAuthIdentifierType, normalizeAuthIdentifier } from '../../../../lib/auth-identity';
+import { normalizeAuthIdentifier } from '../../../../lib/auth-identity';
 import { validatePassword, verifyPassword } from '../../../../lib/password';
 import { checkRateLimit } from '../../../../lib/rate-limit';
 
@@ -17,11 +17,10 @@ export async function POST(request) {
   }
 
   const { identifier, password } = await request.json();
-  const normalizedIdentifier = normalizeAuthIdentifier(identifier);
-  const identifierType = getAuthIdentifierType(normalizedIdentifier);
+  const normalizedEmail = normalizeAuthIdentifier(identifier);
 
-  if (!identifierType) {
-    return NextResponse.json({ message: 'Use a valid email address or Ghana phone number.' }, { status: 400 });
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(normalizedEmail)) {
+    return NextResponse.json({ message: 'Enter a valid email address.' }, { status: 400 });
   }
 
   const passwordError = validatePassword(password);
@@ -30,12 +29,11 @@ export async function POST(request) {
   }
 
   const supabase = createServerSupabaseClient();
-  const identifierColumn = identifierType === 'email' ? 'email' : 'phone';
 
   const { data, error } = await supabase
     .from('customers')
     .select('*')
-    .eq(identifierColumn, normalizedIdentifier)
+    .eq('email', normalizedEmail)
     .maybeSingle();
 
   if (error) {
@@ -43,7 +41,7 @@ export async function POST(request) {
   }
 
   if (!data) {
-    return NextResponse.json({ message: 'No account was found for that email or phone number.' }, { status: 404 });
+    return NextResponse.json({ message: 'No account was found for that email address.' }, { status: 404 });
   }
 
   if (!data.password_hash) {

@@ -2,6 +2,7 @@
 CREATE TABLE IF NOT EXISTS public.pending_otps (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email         TEXT NOT NULL,
+  phone         TEXT,
   otp_hash      TEXT NOT NULL,
   full_name     TEXT NOT NULL,
   password_hash TEXT NOT NULL,

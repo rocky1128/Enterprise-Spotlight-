@@ -124,14 +124,15 @@ export function AuthProvider({ children }) {
     };
   }, [applySession, fetchProfile]);
 
-  const signUp = async ({ identifier, fullName, password }) => {
+  const signUp = async ({ email, phone, fullName, password }) => {
     const response = await fetch('/api/auth/signup', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        identifier,
+        email,
+        phone,
         fullName,
         password,
       }),
