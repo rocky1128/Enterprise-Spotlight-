@@ -5,6 +5,7 @@ import { getRestaurantLocation } from '../../../lib/geocoding';
 import { normalizeOrder } from '../../../lib/order-status';
 import { getOrderingAvailability } from '../../../lib/scheduling';
 import { generateOrderAccessToken } from '../../../lib/order-access-token';
+import { formatGhanaPhoneForDisplay, normalizeGhanaPhone } from '../../../lib/ghana-phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,7 +82,7 @@ function buildOrderPayload(body) {
     user_role: 'customer',
     order_type: normalizedOrderType,
     customer_name: body.customerName ? sanitizeString(body.customerName, MAX_NAME_LENGTH) : null,
-    customer_phone: body.customerPhone ? sanitizeString(body.customerPhone, 15) : null,
+    customer_phone: body.customerPhone ? sanitizeString(normalizeGhanaPhone(body.customerPhone), 15) : null,
     delivery_address: body.deliveryAddress ? sanitizeString(body.deliveryAddress, MAX_ADDRESS_LENGTH) : null,
     notes: noteSegments.join(' | '),
     payment_amount: null,
@@ -180,10 +181,13 @@ export async function GET(request) {
     return NextResponse.json({ orders: [] });
   }
 
+  const normalizedPhone = normalizeGhanaPhone(profile.phone);
+  const localPhone = formatGhanaPhoneForDisplay(profile.phone);
+
   const { data, error } = await supabase
     .from('orders')
     .select('*')
-    .eq('customer_phone', profile.phone)
+    .in('customer_phone', [normalizedPhone, localPhone].filter(Boolean))
     .order('timestamp', { ascending: false })
     .limit(10);
 
@@ -226,6 +230,10 @@ export async function POST(request) {
   // Guest orders require name and phone at minimum
   if (isGuest && (!body.customerName?.trim() || !body.customerPhone?.trim())) {
     return NextResponse.json({ message: 'Name and phone are required for guest orders' }, { status: 400 });
+  }
+
+  if (body.customerPhone && !normalizeGhanaPhone(body.customerPhone)) {
+    return NextResponse.json({ message: 'Enter a valid Ghana phone number (e.g. 0241234567).' }, { status: 400 });
   }
 
   const validationMessage = await validateOrderingRules(body);

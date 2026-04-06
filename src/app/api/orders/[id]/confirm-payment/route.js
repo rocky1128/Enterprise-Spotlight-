@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
 import { verifyPaystackTransaction } from '../../../../../lib/paystack-server';
-
-function normalizePhone(value = '') {
-  return value.replace(/\s/g, '');
-}
+import { normalizeGhanaPhone } from '../../../../../lib/ghana-phone';
+import { verifyOrderAccessToken } from '../../../../../lib/order-access-token';
 
 function normalizeCurrencyAmount(value) {
   const numeric = Number(value);
@@ -32,18 +30,8 @@ function buildUpdatedNotes(existingNotes = '', paymentReference = '') {
 export async function POST(request, { params }) {
   const { accessToken, user } = await getAuthenticatedUser(request);
 
-  if (!user || !accessToken) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-  }
-
   const body = await request.json();
   const supabase = createServiceSupabaseClient();
-
-  const { data: profile } = await supabase
-    .from('customers')
-    .select('phone')
-    .eq('id', user.id)
-    .single();
 
   const { data: existingOrder, error: orderError } = await supabase
     .from('orders')
@@ -55,7 +43,26 @@ export async function POST(request, { params }) {
     return NextResponse.json({ message: 'Order not found' }, { status: 404 });
   }
 
-  if (!profile?.phone || normalizePhone(profile.phone) !== normalizePhone(existingOrder.customer_phone)) {
+  let authorized = false;
+
+  if (user && accessToken) {
+    const { data: profile } = await supabase
+      .from('customers')
+      .select('phone')
+      .eq('id', user.id)
+      .single();
+
+    const profilePhone = normalizeGhanaPhone(profile?.phone || '') || String(profile?.phone || '').replace(/\s/g, '');
+    const orderPhone = normalizeGhanaPhone(existingOrder.customer_phone || '') || String(existingOrder.customer_phone || '').replace(/\s/g, '');
+    authorized = Boolean(profilePhone && orderPhone && profilePhone === orderPhone);
+  }
+
+  const orderAccessToken = request.nextUrl.searchParams.get('token') || '';
+  if (!authorized && orderAccessToken && verifyOrderAccessToken(existingOrder.id, existingOrder.customer_phone, orderAccessToken)) {
+    authorized = true;
+  }
+
+  if (!authorized) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
   }
 

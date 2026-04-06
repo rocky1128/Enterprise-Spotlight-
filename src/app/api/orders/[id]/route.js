@@ -2,16 +2,13 @@ import { NextResponse } from 'next/server';
 import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../../lib/server-supabase';
 import { normalizeOrder } from '../../../../lib/order-status';
 import { verifyOrderAccessToken } from '../../../../lib/order-access-token';
+import { normalizeGhanaPhone } from '../../../../lib/ghana-phone';
 
 export const dynamic = 'force-dynamic';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
 };
-
-function normalizePhone(value = '') {
-  return value.replace(/\s/g, '');
-}
 
 async function loadOrder(id) {
   const supabase = createServiceSupabaseClient();
@@ -39,7 +36,9 @@ async function isAuthorizedForOrder(request, order) {
       .eq('id', user.id)
       .single();
 
-    if (profile?.phone && normalizePhone(profile.phone) === normalizePhone(order.customer_phone)) {
+    const profilePhone = normalizeGhanaPhone(profile?.phone || '') || String(profile?.phone || '').replace(/\s/g, '');
+    const orderPhone = normalizeGhanaPhone(order.customer_phone || '') || String(order.customer_phone || '').replace(/\s/g, '');
+    if (profilePhone && profilePhone === orderPhone) {
       return true;
     }
   }

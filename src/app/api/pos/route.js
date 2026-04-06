@@ -128,7 +128,7 @@ async function listRiders(supabase) {
   const { data, error } = await supabase
     .from('riders')
     .select('id, name, phone, is_active')
-    .eq('is_active', true)
+    .or('is_active.eq.true,is_active.is.null')
     .order('name', { ascending: true });
 
   if (error) throw error;
@@ -414,7 +414,15 @@ export async function GET(request) {
 
     return json(request, { message: 'Unsupported resource' }, { status: 400 });
   } catch (routeError) {
-    return json(request, { message: routeError?.message || 'Server error' }, { status: 500 });
+    return json(
+      request,
+      {
+        message: routeError?.message === 'Missing Supabase service role configuration'
+          ? 'POS backend is missing SUPABASE_SERVICE_ROLE_KEY.'
+          : (routeError?.message || 'Server error'),
+      },
+      { status: 500 },
+    );
   }
 }
 
@@ -515,6 +523,14 @@ export async function POST(request) {
 
     return json(request, { message: 'Unsupported resource action' }, { status: 400 });
   } catch (routeError) {
-    return json(request, { message: routeError?.message || 'Server error' }, { status: 500 });
+    return json(
+      request,
+      {
+        message: routeError?.message === 'Missing Supabase service role configuration'
+          ? 'POS backend is missing SUPABASE_SERVICE_ROLE_KEY.'
+          : (routeError?.message || 'Server error'),
+      },
+      { status: 500 },
+    );
   }
 }

@@ -3,6 +3,20 @@ import crypto from 'crypto';
 import { verifyPaystackTransaction } from '../../../../lib/paystack-server';
 import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 
+function buildUpdatedNotes(existingNotes = '', paymentReference = '') {
+  const cleanedSegments = String(existingNotes || '')
+    .split('|')
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+    .filter((segment) => !segment.startsWith('Payment ref:'));
+
+  if (paymentReference) {
+    cleanedSegments.push(`Payment ref: ${paymentReference}`);
+  }
+
+  return cleanedSegments.join(' | ') || '[Online Order]';
+}
+
 /**
  * POST /api/paystack/webhook
  * Paystack sends webhook events here when payment status changes.
@@ -52,6 +66,12 @@ export async function POST(request) {
         return NextResponse.json({ received: true });
       }
 
+      const { data: existingOrder } = await supabase
+        .from('orders')
+        .select('notes')
+        .eq('id', orderId)
+        .maybeSingle();
+
       // Update the order to paid
       const { error } = await supabase
         .from('orders')
@@ -61,7 +81,7 @@ export async function POST(request) {
           last_modified: new Date().toISOString(),
           payment_method: verification.channel || 'mobile_money',
           payment_amount: verification.amount ?? amount / 100,
-          notes: `[Online Order] Payment confirmed via webhook. Ref: ${verification.reference || reference}`,
+          notes: buildUpdatedNotes(existingOrder?.notes, verification.reference || reference),
         })
         .eq('id', orderId);
 
