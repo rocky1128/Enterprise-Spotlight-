@@ -103,6 +103,10 @@ function isPickupOrder(order = {}) {
     || normalizedStatus.includes('collect');
 }
 
+export function isDeliveryOrder(order = {}) {
+  return !isPickupOrder(order);
+}
+
 export function normalizeOrderStatus(order = {}) {
   const safeOrder = getSafeOrder(order);
   const normalizedStatus = normalizeRawStatus(safeOrder.status);

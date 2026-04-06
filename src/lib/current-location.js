@@ -26,9 +26,9 @@ function buildLowAccuracyError(accuracy) {
 
 export function detectBestCurrentPosition(options = {}) {
   const {
-    targetAccuracy = 35,
+    targetAccuracy = 25,
     timeoutMs = 20000,
-    minimumAcceptedAccuracy = 120,
+    minimumAcceptedAccuracy = 80,
     maximumAge = 0,
     onProgress,
   } = options;
