@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
 import { MAX_DELIVERY_DISTANCE_KM, calculateDistanceKm } from '../../../lib/delivery';
 import { getRestaurantLocation } from '../../../lib/geocoding';
 import { normalizeOrder } from '../../../lib/order-status';
@@ -36,7 +36,7 @@ function normalizeIncomingOrderType(orderType, fulfillmentMethod) {
 
 function buildOrderPayload(body) {
   const now = new Date().toISOString();
-  const orderId = body.id || Date.now().toString();
+  const orderId = body.id || crypto.randomUUID();
   const normalizedOrderType = normalizeIncomingOrderType(body.orderType, body.fulfillmentMethod);
   const deliveryFee = Math.max(0, Number(body.deliveryFee || 0));
   const packagingCost = Math.max(0, Number(body.packagingCost || 0));
@@ -169,7 +169,7 @@ export async function GET(request) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
   const { data: profile, error: profileError } = await supabase
     .from('customers')
     .select('phone')
@@ -235,7 +235,7 @@ export async function POST(request) {
   }
 
   // Use authenticated client if we have a token, otherwise use anon key (requires permissive RLS)
-  const supabase = createServerSupabaseClient(isGuest ? undefined : accessToken);
+  const supabase = createServiceSupabaseClient();
   const payload = buildOrderPayload(body);
   if (isGuest) {
     payload.notes = `[Guest] ${payload.notes}`;

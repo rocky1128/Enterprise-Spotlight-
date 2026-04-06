@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '../../../../../lib/server-supabase';
+import { createServiceSupabaseClient } from '../../../../../lib/server-supabase';
 import { getRiderIdFromRequest } from '../../../../../lib/rider-session';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,16 @@ export async function GET(request, { params }) {
   }
 
   const { id } = params;
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
+  const { data: rider } = await supabase
+    .from('riders')
+    .select('id, is_active')
+    .eq('id', authenticatedRiderId)
+    .maybeSingle();
+
+  if (!rider?.is_active) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }
 
   const [orderResult, assignmentResult] = await Promise.all([
     supabase
@@ -35,6 +44,10 @@ export async function GET(request, { params }) {
     return NextResponse.json({ message: 'Order not found' }, { status: 404 });
   }
 
+  if (assignmentResult.data?.rider_id && assignmentResult.data.rider_id !== authenticatedRiderId) {
+    return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+  }
+
   return NextResponse.json({
     order: orderResult.data,
     assignment: assignmentResult.data || null,
@@ -49,7 +62,7 @@ export async function PATCH(request, { params }) {
   }
 
   const { id } = params;
-  const { riderId, action, deliveryCode } = await request.json();
+  const { action, deliveryCode } = await request.json();
 
   if (!action) {
     return NextResponse.json({ message: 'action is required' }, { status: 400 });
@@ -58,7 +71,17 @@ export async function PATCH(request, { params }) {
   // Use the authenticated rider ID, ignoring any riderId from the body to prevent spoofing
   const effectiveRiderId = authenticatedRiderId;
 
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
+  const { data: rider } = await supabase
+    .from('riders')
+    .select('id, is_active')
+    .eq('id', authenticatedRiderId)
+    .maybeSingle();
+
+  if (!rider?.is_active) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }
+
   const now = new Date().toISOString();
 
   if (action === 'claim') {

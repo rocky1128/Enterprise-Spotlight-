@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
 import { verifyPaystackTransaction } from '../../../../../lib/paystack-server';
 
 function normalizePhone(value = '') {
@@ -37,7 +37,7 @@ export async function POST(request, { params }) {
   }
 
   const body = await request.json();
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
 
   const { data: profile } = await supabase
     .from('customers')

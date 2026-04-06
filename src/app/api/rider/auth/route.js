@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '../../../../lib/server-supabase';
+import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 import { checkRateLimit } from '../../../../lib/rate-limit';
 import { buildRiderSessionToken } from '../../../../lib/rider-session';
+import { hashPassword, verifyPassword } from '../../../../lib/password';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function POST(request) {
     );
   }
 
-  const { phone, pin, name } = await request.json();
+  const { phone, pin } = await request.json();
 
   if (!phone?.trim() || !pin?.trim()) {
     return NextResponse.json({ message: 'Phone and PIN are required' }, { status: 400 });
@@ -25,7 +26,7 @@ export async function POST(request) {
     return NextResponse.json({ message: 'PIN must be exactly 4 digits' }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
 
   const { data: existing } = await supabase
     .from('riders')
@@ -37,32 +38,31 @@ export async function POST(request) {
     if (!existing.is_active) {
       return NextResponse.json({ message: 'This account has been deactivated. Contact your manager.' }, { status: 403 });
     }
-    if (existing.pin !== pin) {
+
+    const usesHashedPin = String(existing.pin || '').includes('$');
+    const pinMatches = usesHashedPin
+      ? verifyPassword(pin, existing.pin)
+      : existing.pin === pin;
+
+    if (!pinMatches) {
       return NextResponse.json({ message: 'Incorrect PIN' }, { status: 401 });
     }
+
+    if (!usesHashedPin) {
+      await supabase
+        .from('riders')
+        .update({ pin: hashPassword(pin) })
+        .eq('id', existing.id);
+    }
+
     return NextResponse.json({
       rider: { id: existing.id, name: existing.name, phone: existing.phone },
       accessToken: buildRiderSessionToken(existing.id),
     });
   }
 
-  // New rider — name is required
-  if (!name?.trim()) {
-    return NextResponse.json({ message: 'Name is required to create a new account', newRider: true }, { status: 400 });
-  }
-
-  const { data: created, error } = await supabase
-    .from('riders')
-    .insert({ name: name.trim(), phone: phone.trim(), pin })
-    .select('id, name, phone')
-    .single();
-
-  if (error) {
-    return NextResponse.json({ message: 'Could not create rider account' }, { status: 500 });
-  }
-
-  return NextResponse.json({
-    rider: created,
-    accessToken: buildRiderSessionToken(created.id),
-  });
+  return NextResponse.json(
+    { message: 'No rider account was found for that phone number. Contact your manager.' },
+    { status: 404 },
+  );
 }

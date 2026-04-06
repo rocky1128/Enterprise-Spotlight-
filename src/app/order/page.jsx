@@ -7,7 +7,6 @@ import { getOrderById, confirmOrderPayment, getOrderTracking, submitOrderRatings
 import { formatPrice } from '../../lib/menu-data';
 import { getCustomerOrderProgress } from '../../lib/order-status';
 import { initiatePayment, generateReference } from '../../lib/paystack';
-import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
@@ -311,7 +310,6 @@ function RatingSelector({ title, subtitle, value, onChange, children }) {
 function OrderContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get('id');
-  const guestPhone = searchParams.get('phone') || '';
   const orderAccessToken = searchParams.get('token') || '';
   const { user, accessToken } = useAuth();
   const { showToast } = useToast();
@@ -334,7 +332,7 @@ function OrderContent() {
   useEffect(() => {
     if (!orderId) return undefined;
 
-    const trackingOptions = { accessToken, orderAccessToken, phone: guestPhone };
+    const trackingOptions = { accessToken, orderAccessToken };
     const refreshTracking = async () => {
       try {
         const trackingData = await getOrderTracking(orderId, trackingOptions);
@@ -371,33 +369,12 @@ function OrderContent() {
     window.addEventListener('focus', handleFocusRefresh);
     document.addEventListener('visibilitychange', handleVisibilityRefresh);
 
-    let ordersChannel = null;
-    let assignmentsChannel = null;
-    let presenceChannel = null;
-    try {
-      ordersChannel = supabase
-        .channel(`order-${orderId}`)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` }, () => refreshTracking())
-        .subscribe();
-      assignmentsChannel = supabase
-        .channel(`order-assignment-${orderId}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_assignments', filter: `order_id=eq.${orderId}` }, () => refreshTracking())
-        .subscribe();
-      presenceChannel = supabase
-        .channel(`order-presence-${orderId}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_presence', filter: `current_order_id=eq.${orderId}` }, () => refreshTracking())
-        .subscribe();
-    } catch { /* Real-time is optional */ }
-
     return () => {
       clearInterval(interval);
       window.removeEventListener('focus', handleFocusRefresh);
       document.removeEventListener('visibilitychange', handleVisibilityRefresh);
-      if (ordersChannel) supabase.removeChannel(ordersChannel);
-      if (assignmentsChannel) supabase.removeChannel(assignmentsChannel);
-      if (presenceChannel) supabase.removeChannel(presenceChannel);
     };
-  }, [orderId, accessToken, guestPhone]);
+  }, [orderId, accessToken, orderAccessToken]);
 
   /* ── ratings hydration ── */
 
@@ -503,7 +480,7 @@ function OrderContent() {
     queuedRatingsRef.current = null;
     ratingsSaveInFlightRef.current = true;
     try {
-      const updatedOrder = await submitOrderRatings(order.id, payload, { accessToken, orderAccessToken, phone: guestPhone });
+      const updatedOrder = await submitOrderRatings(order.id, payload, { accessToken, orderAccessToken });
       if (updatedOrder) {
         setOrder(updatedOrder);
         setTracking((current) => current ? { ...current, order: updatedOrder } : current);

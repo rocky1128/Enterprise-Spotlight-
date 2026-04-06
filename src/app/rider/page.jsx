@@ -2,26 +2,18 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-
-function getRiderSession() {
-  try {
-    const s = localStorage.getItem('komis_rider');
-    return s ? JSON.parse(s) : null;
-  } catch { return null; }
-}
+import { getStoredRiderSession, persistRiderSession } from '../../lib/rider-client-session';
 
 export default function RiderLoginPage() {
   const router = useRouter();
-  const [tab, setTab] = useState('signin'); // 'signin' | 'join'
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
-  const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPin, setShowPin] = useState(false);
 
   useEffect(() => {
-    if (getRiderSession()) router.replace('/rider/dashboard');
+    if (getStoredRiderSession()?.accessToken) router.replace('/rider/dashboard');
   }, [router]);
 
   const handleSubmit = async (e) => {
@@ -33,20 +25,16 @@ export default function RiderLoginPage() {
       const res = await fetch('/api/rider/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: phone.trim(), pin, name: name.trim() || undefined }),
+        body: JSON.stringify({ phone: phone.trim(), pin }),
       });
       const data = await res.json();
 
       if (!res.ok) {
-        if (data.newRider && tab === 'signin') {
-          setError('No account found. Switch to "Join" to create one.');
-        } else {
-          setError(data.message || 'Something went wrong');
-        }
+        setError(data.message || 'Something went wrong');
         return;
       }
 
-      localStorage.setItem('komis_rider', JSON.stringify(data.rider));
+      persistRiderSession(data.rider, data.accessToken || '');
       router.push('/rider/dashboard');
     } catch {
       setError('Could not connect. Check your internet.');
@@ -69,37 +57,7 @@ export default function RiderLoginPage() {
           <p className="text-sm text-white/50 mt-1">Delivery team portal</p>
         </div>
 
-        {/* Tab switcher */}
-        <div className="flex rounded-2xl bg-white/10 p-1 mb-6">
-          {['signin', 'join'].map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => { setTab(t); setError(''); }}
-              className={`flex-1 py-2.5 text-sm font-semibold rounded-xl transition-colors ${
-                tab === t ? 'bg-white text-ink-900' : 'text-white/60 hover:text-white'
-              }`}
-            >
-              {t === 'signin' ? 'Sign in' : 'Join'}
-            </button>
-          ))}
-        </div>
-
         <form onSubmit={handleSubmit} className="space-y-4">
-          {tab === 'join' && (
-            <div>
-              <label className="block text-xs font-semibold text-white/60 uppercase tracking-wider mb-1.5">Full name</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Kofi Mensah"
-                required={tab === 'join'}
-                className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/10 text-white placeholder:text-white/30 focus:outline-none focus:border-brand-400 transition-colors"
-              />
-            </div>
-          )}
-
           <div>
             <label className="block text-xs font-semibold text-white/60 uppercase tracking-wider mb-1.5">Phone number</label>
             <input
@@ -147,7 +105,7 @@ export default function RiderLoginPage() {
             disabled={loading || !phone || pin.length !== 4}
             className="w-full py-3.5 rounded-2xl bg-brand-500 text-white font-semibold text-base shadow-btn-green hover:bg-brand-600 active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 mt-2"
           >
-            {loading ? 'Please wait...' : tab === 'signin' ? 'Sign in' : 'Create account'}
+            {loading ? 'Please wait...' : 'Sign in'}
           </button>
         </form>
       </div>

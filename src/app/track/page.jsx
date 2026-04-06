@@ -3,12 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { getOrderById, getMyOrders, getOrderTracking } from '../../lib/orders';
+import { getOrderById, getMyOrders, getOrderTracking, lookupGuestOrder } from '../../lib/orders';
 import { formatPrice } from '../../lib/menu-data';
 import { getCustomerOrderProgress } from '../../lib/order-status';
 import { useAuth } from '../../context/AuthContext';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
-import { supabase } from '../../lib/supabase';
 
 function formatTimeAgo(isoString) {
   if (!isoString) return '';
@@ -58,7 +57,7 @@ export default function TrackPage() {
   const { isAuthenticated, accessToken } = useAuth();
   const [orders, setOrders] = useState([]);
   const [guestLookup, setGuestLookup] = useState({ orderId: '', phone: '' });
-  const [guestOrderPhoneMap, setGuestOrderPhoneMap] = useState({});
+  const [guestOrderTokenMap, setGuestOrderTokenMap] = useState({});
   const [trackingMap, setTrackingMap] = useState({});
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -66,7 +65,7 @@ export default function TrackPage() {
 
   useRoutePrefetch(['/menu', '/cart', '/profile', '/order']);
 
-  async function loadTrackingForOrders(orderList, phoneMap = guestOrderPhoneMap, token = accessToken) {
+  async function loadTrackingForOrders(orderList, tokenMap = guestOrderTokenMap, token = accessToken) {
     const deliveryOrders = orderList.filter((order) => order.order_type !== 'in-person');
 
     const results = await Promise.all(
@@ -74,7 +73,7 @@ export default function TrackPage() {
         try {
           const tracking = await getOrderTracking(order.id, {
             accessToken: token,
-            phone: phoneMap[order.id],
+            orderAccessToken: tokenMap[order.id],
           });
           return [order.id, tracking];
         } catch {
@@ -114,7 +113,6 @@ export default function TrackPage() {
     if (!orders.length) return undefined;
 
     let mounted = true;
-    const trackedOrderIds = new Set(orders.map((order) => order.id));
     const refreshTrackedOrders = async () => {
       try {
         if (isAuthenticated && accessToken) {
@@ -122,7 +120,7 @@ export default function TrackPage() {
           if (!mounted) return;
           setOrders(latestOrders);
           setSearched(true);
-          await loadTrackingForOrders(latestOrders, guestOrderPhoneMap, accessToken);
+          await loadTrackingForOrders(latestOrders, guestOrderTokenMap, accessToken);
           return;
         }
 
@@ -130,7 +128,7 @@ export default function TrackPage() {
           orders.map(async (order) => {
             try {
               const refreshedOrder = await getOrderById(order.id, {
-                phone: guestOrderPhoneMap[order.id],
+                orderAccessToken: guestOrderTokenMap[order.id],
               });
               return refreshedOrder || order;
             } catch {
@@ -141,69 +139,23 @@ export default function TrackPage() {
 
         if (!mounted) return;
         setOrders(latestOrders);
-        await loadTrackingForOrders(latestOrders, guestOrderPhoneMap, null);
+        await loadTrackingForOrders(latestOrders, guestOrderTokenMap, null);
       } catch {
         // Fall back to the existing polling/refresh controls.
       }
     };
 
-    const handleOrderEvent = (payload) => {
-      const changedOrderId = payload.new?.id || payload.old?.id;
-      if (changedOrderId && trackedOrderIds.has(changedOrderId)) {
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
         refreshTrackedOrders();
       }
-    };
-
-    const handleAssignmentEvent = (payload) => {
-      const changedOrderId = payload.new?.order_id || payload.old?.order_id;
-      if (changedOrderId && trackedOrderIds.has(changedOrderId)) {
-        refreshTrackedOrders();
-      }
-    };
-
-    const handlePresenceEvent = (payload) => {
-      const changedOrderId = payload.new?.current_order_id || payload.old?.current_order_id;
-      if (changedOrderId && trackedOrderIds.has(changedOrderId)) {
-        refreshTrackedOrders();
-      }
-    };
-
-    let ordersChannel = null;
-    let assignmentsChannel = null;
-    let presenceChannel = null;
-
-    try {
-      ordersChannel = supabase
-        .channel('tracked-orders')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, handleOrderEvent)
-        .subscribe();
-
-      assignmentsChannel = supabase
-        .channel('tracked-order-assignments')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_assignments' }, handleAssignmentEvent)
-        .subscribe();
-
-      presenceChannel = supabase
-        .channel('tracked-rider-presence')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_presence' }, handlePresenceEvent)
-        .subscribe();
-    } catch {
-      return undefined;
-    }
+    }, 10000);
 
     return () => {
       mounted = false;
-      if (ordersChannel) {
-        supabase.removeChannel(ordersChannel);
-      }
-      if (assignmentsChannel) {
-        supabase.removeChannel(assignmentsChannel);
-      }
-      if (presenceChannel) {
-        supabase.removeChannel(presenceChannel);
-      }
+      clearInterval(interval);
     };
-  }, [orders, guestOrderPhoneMap, isAuthenticated, accessToken]);
+  }, [orders, guestOrderTokenMap, isAuthenticated, accessToken]);
 
   const handleAutoLoad = async () => {
     if (!accessToken) return;
@@ -215,7 +167,7 @@ export default function TrackPage() {
       const result = await getMyOrders(accessToken);
       setOrders(result);
       setSearched(true);
-      await loadTrackingForOrders(result, guestOrderPhoneMap, accessToken);
+      await loadTrackingForOrders(result, guestOrderTokenMap, accessToken);
     } catch (requestError) {
       setError(requestError.message || 'Could not load your orders.');
     } finally {
@@ -236,21 +188,19 @@ export default function TrackPage() {
     setSearched(true);
 
     try {
-      const normalizedPhone = guestLookup.phone.replace(/\s/g, '');
-      const order = await getOrderById(guestLookup.orderId.trim(), {
-        phone: normalizedPhone,
-      });
-
+      const result = await lookupGuestOrder(guestLookup.orderId.trim(), guestLookup.phone.replace(/\s/g, ''));
+      const order = result.order;
+      const orderAccessToken = result.orderAccessToken;
       const nextOrders = order ? [order] : [];
-      const nextPhoneMap = order
-        ? { [order.id]: normalizedPhone }
+      const nextTokenMap = order && orderAccessToken
+        ? { [order.id]: orderAccessToken }
         : {};
 
       setOrders(nextOrders);
-      setGuestOrderPhoneMap((current) => ({ ...current, ...nextPhoneMap }));
+      setGuestOrderTokenMap((current) => ({ ...current, ...nextTokenMap }));
 
       if (order) {
-        await loadTrackingForOrders(nextOrders, nextPhoneMap, null);
+        await loadTrackingForOrders(nextOrders, nextTokenMap, null);
       } else {
         setTrackingMap({});
       }
@@ -340,12 +290,12 @@ export default function TrackPage() {
               hour: '2-digit',
               minute: '2-digit',
             });
-            const phoneQuery = guestOrderPhoneMap[order.id] ? `&phone=${encodeURIComponent(guestOrderPhoneMap[order.id])}` : '';
+            const tokenQuery = guestOrderTokenMap[order.id] ? `&token=${encodeURIComponent(guestOrderTokenMap[order.id])}` : '';
             const tracking = trackingMap[order.id];
             const effectiveOrder = tracking?.order || order;
             const status = getCustomerOrderProgress(effectiveOrder, tracking?.assignment);
             const liveMapUrl = buildLiveMapUrl(tracking?.liveLocation);
-            const orderDetailsHref = `/order?id=${order.id}${phoneQuery}`;
+            const orderDetailsHref = `/order?id=${order.id}${tokenQuery}`;
             const deliveryProofCode = !status.isPickupOrder && status.state !== 'delivered'
               ? formatDeliveryProofCode(effectiveOrder.delivery_proof_code)
               : '';

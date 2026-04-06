@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../../lib/server-supabase';
 import { normalizeOrder } from '../../../../lib/order-status';
 import { verifyOrderAccessToken } from '../../../../lib/order-access-token';
 
@@ -14,7 +14,7 @@ function normalizePhone(value = '') {
 }
 
 async function loadOrder(id) {
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('orders')
     .select('*')
@@ -32,7 +32,7 @@ async function isAuthorizedForOrder(request, order) {
   const { accessToken, user } = await getAuthenticatedUser(request);
 
   if (user && accessToken) {
-    const supabase = createServerSupabaseClient(accessToken);
+    const supabase = createServiceSupabaseClient();
     const { data: profile } = await supabase
       .from('customers')
       .select('phone')
@@ -50,17 +50,11 @@ async function isAuthorizedForOrder(request, order) {
     return true;
   }
 
-  // Legacy: accept phone param during transition period (to be removed)
-  const phone = request.nextUrl.searchParams.get('phone') || '';
-  if (normalizePhone(phone) && normalizePhone(phone) === normalizePhone(order.customer_phone)) {
-    return true;
-  }
-
   return false;
 }
 
 async function loadLatestAssignment(orderId) {
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
   const { data } = await supabase
     .from('rider_assignments')
     .select('id, rider_id, status')
@@ -229,7 +223,7 @@ export async function PATCH(request, { params }) {
     updates.rider_feedback_note = riderRating <= 3 ? (riderFeedbackNote || null) : null;
   }
 
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('orders')
     .update(updates)

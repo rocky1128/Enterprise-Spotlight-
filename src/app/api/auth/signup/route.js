@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '../../../../lib/server-supabase';
+import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 import { normalizeAuthIdentifier } from '../../../../lib/auth-identity';
 import { hashPassword, validatePassword } from '../../../../lib/password';
 import { checkRateLimit } from '../../../../lib/rate-limit';
@@ -50,7 +50,7 @@ export async function POST(request) {
   }
 
   try {
-    const supabase = createServerSupabaseClient();
+      const supabase = createServiceSupabaseClient();
 
     // Check if email or phone already exists
     const { data: existingByEmail, error: emailCheckErr } = await supabase

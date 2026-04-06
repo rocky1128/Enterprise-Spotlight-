@@ -4,13 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { formatPrice } from '../../../../lib/menu-data';
-
-function getRiderSession() {
-  try {
-    const s = localStorage.getItem('komis_rider');
-    return s ? JSON.parse(s) : null;
-  } catch { return null; }
-}
+import { buildRiderAuthHeaders, clearRiderSession, getStoredRiderSession } from '../../../../lib/rider-client-session';
 
 function readNoteSegment(notes = '', label) {
   const segment = notes.split('|').map((p) => p.trim()).find((p) => p.startsWith(`${label}:`));
@@ -48,6 +42,7 @@ export default function RiderOrderPage() {
   const router = useRouter();
   const { id } = useParams();
   const [rider, setRider] = useState(null);
+  const [riderAccessToken, setRiderAccessToken] = useState('');
   const [order, setOrder] = useState(null);
   const [assignment, setAssignment] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -55,23 +50,51 @@ export default function RiderOrderPage() {
   const [deliveryCode, setDeliveryCode] = useState('');
   const [error, setError] = useState('');
 
-  const fetchOrder = useCallback(async () => {
+  const fetchOrder = useCallback(async (accessToken) => {
+    if (!accessToken) {
+      clearRiderSession();
+      router.replace('/rider');
+      return;
+    }
+
     try {
-      const res = await fetch(`/api/rider/orders/${id}`);
-      if (!res.ok) { router.replace('/rider/dashboard'); return; }
+      const res = await fetch(`/api/rider/orders/${id}`, {
+        headers: buildRiderAuthHeaders(accessToken),
+        cache: 'no-store',
+      });
+
+      if (res.status === 401) {
+        clearRiderSession();
+        router.replace('/rider');
+        return;
+      }
+
+      if (!res.ok) {
+        router.replace('/rider/dashboard');
+        return;
+      }
+
       const data = await res.json();
       setOrder(data.order);
       setAssignment(data.assignment);
-    } catch { /* ignore */ } finally {
+    } catch {
+      // Ignore transient fetch failures.
+    } finally {
       setLoading(false);
     }
   }, [id, router]);
 
   useEffect(() => {
-    const session = getRiderSession();
-    if (!session) { router.replace('/rider'); return; }
-    setRider(session);
-    fetchOrder();
+    const session = getStoredRiderSession();
+    if (!session?.rider || !session.accessToken) {
+      clearRiderSession();
+      router.replace('/rider');
+      return;
+    }
+
+    setRider(session.rider);
+    setRiderAccessToken(session.accessToken);
+    fetchOrder(session.accessToken);
   }, [router, fetchOrder]);
 
   const handleAction = async (action) => {
@@ -89,10 +112,16 @@ export default function RiderOrderPage() {
     try {
       const res = await fetch(`/api/rider/orders/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ riderId: rider.id, action, deliveryCode: sanitizedDeliveryCode }),
+        headers: buildRiderAuthHeaders(riderAccessToken, true),
+        body: JSON.stringify({ action, deliveryCode: sanitizedDeliveryCode }),
       });
       const data = await res.json();
+
+      if (res.status === 401) {
+        clearRiderSession();
+        router.replace('/rider');
+        return;
+      }
 
       if (!res.ok) {
         setError(data.message || 'Something went wrong');
@@ -104,7 +133,7 @@ export default function RiderOrderPage() {
         return;
       }
 
-      await fetchOrder();
+      await fetchOrder(riderAccessToken);
     } catch {
       setError('Could not update. Try again.');
     } finally {

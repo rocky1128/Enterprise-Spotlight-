@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '../../../../lib/server-supabase';
+import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 import { buildCustomerSessionToken } from '../../../../lib/customer-session-server';
 import { sanitizeCustomerProfile } from '../../../../lib/customer-profile';
 import { getAuthIdentifierType, normalizeAuthIdentifier } from '../../../../lib/auth-identity';
@@ -36,7 +36,7 @@ export async function POST(request) {
     return NextResponse.json({ message: passwordError }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
   const identifierColumn = identifierType === 'email' ? 'email' : 'phone';
 
   const { data, error } = await supabase
