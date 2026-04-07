@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
+import {
+  createServerSupabaseClient,
+  createServiceSupabaseClient,
+  getAuthenticatedUser,
+} from '../../../../../lib/server-supabase';
 import { verifyPaystackTransaction } from '../../../../../lib/paystack-server';
 import { normalizeGhanaPhone } from '../../../../../lib/ghana-phone';
 import { verifyOrderAccessToken } from '../../../../../lib/order-access-token';
@@ -27,17 +31,16 @@ function buildUpdatedNotes(existingNotes = '', paymentReference = '') {
   return cleanedSegments.join(' | ') || '[Online Order]';
 }
 
-function createPrivilegedSupabaseClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+function normalizePhoneForComparison(value = '') {
+  return normalizeGhanaPhone(value) || String(value || '').replace(/\s/g, '');
+}
 
+export async function POST(request, { params }) {
+  const { accessToken, user } = await getAuthenticatedUser(request);
   const body = await request.json();
   const supabase = createServiceSupabaseClient();
 
-  const body = await request.json();
-  const privilegedSupabase = createPrivilegedSupabaseClient();
-  const orderReader = privilegedSupabase || createServerSupabaseClient();
-  const { data: existingOrder, error: orderError } = await orderReader
+  const { data: existingOrder, error: orderError } = await supabase
     .from('orders')
     .select('*')
     .eq('id', params.id)
@@ -50,14 +53,15 @@ function createPrivilegedSupabaseClient() {
   let authorized = false;
 
   if (user && accessToken) {
-    const { data: profile } = await supabase
+    const customerSupabase = createServerSupabaseClient(accessToken);
+    const { data: profile } = await customerSupabase
       .from('customers')
       .select('phone')
       .eq('id', user.id)
       .single();
 
-    const profilePhone = normalizeGhanaPhone(profile?.phone || '') || String(profile?.phone || '').replace(/\s/g, '');
-    const orderPhone = normalizeGhanaPhone(existingOrder.customer_phone || '') || String(existingOrder.customer_phone || '').replace(/\s/g, '');
+    const profilePhone = normalizePhoneForComparison(profile?.phone || '');
+    const orderPhone = normalizePhoneForComparison(existingOrder.customer_phone || '');
     authorized = Boolean(profilePhone && orderPhone && profilePhone === orderPhone);
   }
 
@@ -99,8 +103,7 @@ function createPrivilegedSupabaseClient() {
     return NextResponse.json({ message: 'Payment amount does not match this order' }, { status: 400 });
   }
 
-  const orderWriter = privilegedSupabase || createServerSupabaseClient();
-  const { data, error } = await orderWriter
+  const { data, error } = await supabase
     .from('orders')
     .update({
       status: 'paid',
