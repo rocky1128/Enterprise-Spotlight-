@@ -5,6 +5,36 @@ const SESSION_SEPARATOR = '.';
 const TOKEN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const HASHED_PASSWORD_PREFIX = 'sha256:';
+const LEGACY_DEFAULT_POS_USERS = [
+  {
+    username: 'admin',
+    password: 'admin5746',
+    role: 'admin',
+    fullName: 'Administrator',
+    permissions: ['pos', 'queue', 'kitchen', 'history', 'riders', 'analytics', 'approvals', 'expenses', 'inventory'],
+  },
+  {
+    username: 'employee',
+    password: 'emp123',
+    role: 'employee',
+    fullName: 'Employee',
+    permissions: ['pos', 'queue', 'kitchen', 'history', 'myexpenses'],
+  },
+  {
+    username: 'nana',
+    password: 'ny3452',
+    role: 'employee',
+    fullName: 'Nana Yaw',
+    permissions: ['pos', 'queue', 'kitchen', 'history', 'myexpenses', 'inventory'],
+  },
+  {
+    username: 'kitchen',
+    password: 'kit123',
+    role: 'kitchen',
+    fullName: 'Kitchen Staff',
+    permissions: ['kitchen'],
+  },
+];
 
 function getPosSessionSecret() {
   return process.env.POS_SESSION_SECRET || process.env.SESSION_TOKEN_SECRET || '';
@@ -47,7 +77,9 @@ function getPosUsers() {
   const raw = process.env.POS_STAFF_USERS_JSON || '';
 
   if (!raw) {
-    return [];
+    return LEGACY_DEFAULT_POS_USERS
+      .map((entry) => normalizeUser(entry))
+      .filter(Boolean);
   }
 
   try {

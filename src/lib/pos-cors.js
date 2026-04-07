@@ -1,4 +1,5 @@
 const DEV_ALLOWED_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
+const POS_STRICT_CORS = String(process.env.POS_STRICT_CORS || '').trim().toLowerCase() === 'true';
 
 function normalizeOrigin(value = '') {
   const candidate = String(value || '').trim();
@@ -41,6 +42,12 @@ function getAllowedOrigins(request) {
 export function resolvePosCorsOrigin(request) {
   const requestOrigin = getRequestOrigin(request);
   if (!requestOrigin) return '';
+
+  const configuredOrigins = getConfiguredAllowedOrigins();
+  if (!POS_STRICT_CORS && configuredOrigins.length === 0) {
+    // Backward-compatible mode: if no explicit allowlist is set, allow caller origin.
+    return requestOrigin;
+  }
 
   const allowedOrigins = getAllowedOrigins(request);
   return allowedOrigins.has(requestOrigin) ? requestOrigin : '';
