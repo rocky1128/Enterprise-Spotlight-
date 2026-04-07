@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { getMapboxAccessToken, getMapboxStyleUrl, mapboxClientRequest } from '../lib/mapbox';
-import { detectBestCurrentPosition } from '../lib/current-location';
 import { reverseGeocodeLocation } from '../lib/geocoding';
 
 const MAPBOX_GL_JS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js';
@@ -158,7 +157,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
   const [isLocatingOnMap, setIsLocatingOnMap] = useState(false);
   const [mapError, setMapError] = useState('');
   const [mapReady, setMapReady] = useState(false);
-  const [detectedAccuracy, setDetectedAccuracy] = useState(null);
   const centerPoint = toLatLng(initialLocation) || toLatLng(restaurantLocation) || DEFAULT_CENTER;
 
   const handlePinDrop = useCallback(async (nextPoint) => {
@@ -177,17 +175,9 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
     if (userMarkerRef.current) {
       userMarkerRef.current.setLngLat([nextPoint.longitude, nextPoint.latitude]);
     } else {
-      userMarkerRef.current = new mapboxgl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff'), draggable: true })
+      userMarkerRef.current = new mapboxgl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff') })
         .setLngLat([nextPoint.longitude, nextPoint.latitude])
         .addTo(map);
-      userMarkerRef.current.on('dragend', () => {
-        const draggedPoint = userMarkerRef.current?.getLngLat();
-        if (!draggedPoint) return;
-        handlePinDrop({
-          latitude: draggedPoint.lat,
-          longitude: draggedPoint.lng,
-        });
-      });
     }
 
     const [addressResult, routeResult] = await Promise.allSettled([
@@ -228,43 +218,98 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
   }, [restaurantLocation]);
 
   const handleLocateOnMap = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setMapError('Geolocation is not supported by your browser.');
+      return;
+    }
+
     setIsLocatingOnMap(true);
     setMapError('');
-    setDetectedAccuracy(null);
 
-    detectBestCurrentPosition({
-      targetAccuracy: MAP_PICKER_TARGET_ACCURACY,
-      minimumAcceptedAccuracy: MAP_PICKER_MINIMUM_ACCEPTED_ACCURACY,
-      timeoutMs: MAP_PICKER_TIMEOUT_MS,
-      maximumAge: 0,
-      onProgress: (position) => {
-        if (!isMountedRef.current) return;
-        setDetectedAccuracy(position.accuracy ?? null);
-      },
-    })
-      .then((position) => {
-        if (!isMountedRef.current) return;
-        setIsLocatingOnMap(false);
-        setDetectedAccuracy(position.accuracy ?? null);
+    let bestPosition = null;
+    let settled = false;
 
-        if (mapRef.current) {
-          mapRef.current.flyTo({
-            center: [position.longitude, position.latitude],
-            zoom: 16,
-            duration: 1200,
-          });
+    const useDetectedPoint = (position) => {
+      const point = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      };
+
+      if (!isMountedRef.current) return;
+      setIsLocatingOnMap(false);
+
+      if (mapRef.current) {
+        mapRef.current.flyTo({
+          center: [point.longitude, point.latitude],
+          zoom: 16,
+          duration: 1200,
+        });
+      }
+
+      handlePinDrop(point);
+    };
+
+    const failForLowAccuracy = (accuracy) => {
+      if (!isMountedRef.current) return;
+      setIsLocatingOnMap(false);
+      setMapError(
+        Number.isFinite(Number(accuracy))
+          ? `Your device only reached about ${Math.round(Number(accuracy))}m accuracy. Try again or place the pin manually.`
+          : 'Your device could not lock onto an accurate location. Try again or place the pin manually.',
+      );
+    };
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
+          bestPosition = position;
         }
 
-        handlePinDrop({
-          latitude: position.latitude,
-          longitude: position.longitude,
-        });
-      })
-      .catch((error) => {
-        if (!isMountedRef.current) return;
-        setIsLocatingOnMap(false);
-        setMapError(error.message || 'Your device could not lock onto an accurate location. Try again or place the pin manually.');
-      });
+        if (bestPosition && bestPosition.coords.accuracy <= MAP_PICKER_TARGET_ACCURACY) {
+          if (settled) return;
+          settled = true;
+          navigator.geolocation.clearWatch(watchId);
+          useDetectedPoint(bestPosition);
+        }
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        navigator.geolocation.clearWatch(watchId);
+
+        if (bestPosition && bestPosition.coords.accuracy <= MAP_PICKER_MINIMUM_ACCEPTED_ACCURACY) {
+          useDetectedPoint(bestPosition);
+          return;
+        }
+
+        if (error.code === 1) {
+          if (!isMountedRef.current) return;
+          setIsLocatingOnMap(false);
+          setMapError('Location access denied. Please allow location permissions in your browser settings and try again.');
+        } else if (error.code === 3) {
+          failForLowAccuracy(bestPosition?.coords?.accuracy);
+        } else {
+          failForLowAccuracy(bestPosition?.coords?.accuracy);
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: MAP_PICKER_TIMEOUT_MS,
+        maximumAge: 0,
+      },
+    );
+
+    setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      navigator.geolocation.clearWatch(watchId);
+
+      if (bestPosition && bestPosition.coords.accuracy <= MAP_PICKER_MINIMUM_ACCEPTED_ACCURACY) {
+        useDetectedPoint(bestPosition);
+      } else {
+        failForLowAccuracy(bestPosition?.coords?.accuracy);
+      }
+    }, MAP_PICKER_TIMEOUT_MS);
   }, [handlePinDrop]);
 
   useEffect(() => {
@@ -312,17 +357,9 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           }
 
           if (selectedPoint) {
-            userMarkerRef.current = new mapboxgl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff'), draggable: true })
+            userMarkerRef.current = new mapboxgl.Marker({ element: createMarkerElement('#FF3B30', '#ffffff') })
               .setLngLat([selectedPoint.longitude, selectedPoint.latitude])
               .addTo(map);
-            userMarkerRef.current.on('dragend', () => {
-              const draggedPoint = userMarkerRef.current?.getLngLat();
-              if (!draggedPoint) return;
-              handlePinDrop({
-                latitude: draggedPoint.lat,
-                longitude: draggedPoint.lng,
-              });
-            });
           }
 
           setMapReady(true);
@@ -426,11 +463,6 @@ export default function LocationMapPicker({ initialLocation, restaurantLocation,
           </div>
 
           {mapError && <div className="alert-error">{mapError}</div>}
-          {!mapError && isLocatingOnMap && Number.isFinite(Number(detectedAccuracy)) && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              GPS accuracy is currently around {Math.round(Number(detectedAccuracy))}m.
-            </div>
-          )}
 
           <div className="flex flex-wrap gap-3 justify-end">
             <button onClick={onClose} className="btn-outline !px-5 !py-3">Cancel</button>

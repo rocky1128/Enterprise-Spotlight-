@@ -17,7 +17,7 @@ function calcDeliveryFeeFromCoords(lat, lng) {
   return buildDeliveryQuoteFromDistance(km * 1.3);
 }
 
-export default function GooglePlacesModal({ isOpen, onClose, onLocationSelected = null }) {
+export default function GooglePlacesModal({ isOpen, onClose }) {
   const { customerInfo, updateCustomerAddress } = useCart();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -112,8 +112,6 @@ export default function GooglePlacesModal({ isOpen, onClose, onLocationSelected 
         lng: resolvedSuggestion.longitude,
         fee: quote?.fee ?? null,
         label: quote?.label ?? '',
-        source: 'address_search',
-        accuracy: null,
       });
       setSuggestions([]);
       setStatus('');
@@ -129,29 +127,10 @@ export default function GooglePlacesModal({ isOpen, onClose, onLocationSelected 
   function confirmSelection() {
     if (!preview) return;
 
-    const nextLocation = {
-      label: preview.address,
-      fullAddress: preview.address,
-      latitude: preview.lat,
-      longitude: preview.lng,
-      source: preview.source || 'address_search',
-      accuracy: preview.accuracy,
-    };
-
-    if (typeof onLocationSelected === 'function') {
-      onLocationSelected(nextLocation);
-      onClose();
-      return;
-    }
-
     updateCustomerAddress(preview.address, {
       latitude: preview.lat,
       longitude: preview.lng,
-    }, {
-      confirmed: false,
-      source: nextLocation.source,
-      accuracy: nextLocation.accuracy,
-    });
+    }, { confirmed: true, source: 'address_search' });
 
     onClose();
   }
@@ -181,8 +160,6 @@ export default function GooglePlacesModal({ isOpen, onClose, onLocationSelected 
         lng: location.longitude,
         fee: quote?.fee ?? null,
         label: quote?.label ?? '',
-        source: 'current_location',
-        accuracy: location.accuracy ?? null,
       });
       setStatus('');
       setHasTypedQuery(false);
@@ -292,20 +269,12 @@ export default function GooglePlacesModal({ isOpen, onClose, onLocationSelected 
                 Delivery fee: GHS {preview.fee} &middot; {preview.label}
               </p>
             )}
-            {Number.isFinite(Number(preview.accuracy)) && (
-              <p className="mt-1 text-xs text-ink-500">
-                GPS accuracy: about {Math.round(Number(preview.accuracy))}m
-              </p>
-            )}
-            <p className="mt-2 text-xs text-ink-500">
-              Review the pin on the map next so the rider gets your exact spot.
-            </p>
             <button
               type="button"
               onClick={confirmSelection}
               className="mt-3 w-full rounded-xl bg-brand-500 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-600"
             >
-              Review pin on map
+              Confirm this location
             </button>
           </div>
         )}

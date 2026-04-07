@@ -198,9 +198,8 @@ export default function Header() {
         source: 'current_location',
         accuracy: location.accuracy,
       });
-      setLocationStatus('Location found. Confirm the exact pin on the map.');
+      setLocationStatus('Location updated');
       setIsLocationMenuOpen(false);
-      setIsMapPickerOpen(true);
     } catch (error) {
       setLocationError(error.message || 'We could not detect your location.');
       setLocationStatus('');
@@ -382,20 +381,6 @@ export default function Header() {
       <GooglePlacesModal
         isOpen={isPlacesModalOpen}
         onClose={() => setIsPlacesModalOpen(false)}
-        onLocationSelected={(location) => {
-          setDetectedLocation(location);
-          updateCustomerAddress(location.fullAddress || location.label, {
-            latitude: location.latitude,
-            longitude: location.longitude,
-          }, {
-            source: location.source || 'address_search',
-            accuracy: location.accuracy,
-          });
-          setLocationError('');
-          setLocationStatus('Location found. Confirm the exact pin on the map.');
-          setIsPlacesModalOpen(false);
-          setIsMapPickerOpen(true);
-        }}
       />
 
       {isClient && isLocationMenuOpen && createPortal(
