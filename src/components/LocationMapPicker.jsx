@@ -8,8 +8,8 @@ import { reverseGeocodeLocation } from '../lib/geocoding';
 const MAPBOX_GL_JS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js';
 const MAPBOX_GL_CSS_URL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css';
 const DEFAULT_CENTER = { latitude: 5.6037, longitude: -0.1870 };
-const MAP_PICKER_TARGET_ACCURACY = 35;
-const MAP_PICKER_MINIMUM_ACCEPTED_ACCURACY = 120;
+const MAP_PICKER_TARGET_ACCURACY = 25;
+const MAP_PICKER_MINIMUM_ACCEPTED_ACCURACY = 80;
 const MAP_PICKER_TIMEOUT_MS = 15000;
 const EMPTY_ROUTE_GEOJSON = {
   type: 'Feature',

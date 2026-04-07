@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
 import { sanitizeCustomerProfile } from '../../../lib/customer-profile';
+import { normalizeGhanaPhone } from '../../../lib/ghana-phone';
 
 export async function GET(request) {
   const { accessToken, user } = await getAuthenticatedUser(request);
@@ -9,7 +10,7 @@ export async function GET(request) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('customers')
     .select('*')
@@ -34,13 +35,13 @@ export async function PATCH(request) {
   const updates = {};
 
   if (typeof body.full_name === 'string') updates.full_name = body.full_name.trim();
-  if (typeof body.phone === 'string') updates.phone = body.phone.replace(/\s/g, '');
+  if (typeof body.phone === 'string') updates.phone = normalizeGhanaPhone(body.phone);
 
   if (!updates.full_name || !updates.phone) {
     return NextResponse.json({ message: 'Full name and phone are required' }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('customers')
     .update(updates)

@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
 import { MAX_DELIVERY_DISTANCE_KM, calculateDistanceKm } from '../../../lib/delivery';
 import { getRestaurantLocation } from '../../../lib/geocoding';
 import { normalizeOrder } from '../../../lib/order-status';
 import { getOrderingAvailability } from '../../../lib/scheduling';
 import { generateOrderAccessToken } from '../../../lib/order-access-token';
+import { formatGhanaPhoneForDisplay, normalizeGhanaPhone } from '../../../lib/ghana-phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,7 @@ function normalizeIncomingOrderType(orderType, fulfillmentMethod) {
 
 function buildOrderPayload(body) {
   const now = new Date().toISOString();
-  const orderId = body.id || Date.now().toString();
+  const orderId = body.id || crypto.randomUUID();
   const normalizedOrderType = normalizeIncomingOrderType(body.orderType, body.fulfillmentMethod);
   const deliveryFee = Math.max(0, Number(body.deliveryFee || 0));
   const packagingCost = Math.max(0, Number(body.packagingCost || 0));
@@ -81,7 +82,7 @@ function buildOrderPayload(body) {
     user_role: 'customer',
     order_type: normalizedOrderType,
     customer_name: body.customerName ? sanitizeString(body.customerName, MAX_NAME_LENGTH) : null,
-    customer_phone: body.customerPhone ? sanitizeString(body.customerPhone, 15) : null,
+    customer_phone: body.customerPhone ? sanitizeString(normalizeGhanaPhone(body.customerPhone), 15) : null,
     delivery_address: body.deliveryAddress ? sanitizeString(body.deliveryAddress, MAX_ADDRESS_LENGTH) : null,
     notes: noteSegments.join(' | '),
     payment_amount: null,
@@ -169,7 +170,7 @@ export async function GET(request) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
   const { data: profile, error: profileError } = await supabase
     .from('customers')
     .select('phone')
@@ -180,10 +181,13 @@ export async function GET(request) {
     return NextResponse.json({ orders: [] });
   }
 
+  const normalizedPhone = normalizeGhanaPhone(profile.phone);
+  const localPhone = formatGhanaPhoneForDisplay(profile.phone);
+
   const { data, error } = await supabase
     .from('orders')
     .select('*')
-    .eq('customer_phone', profile.phone)
+    .in('customer_phone', [normalizedPhone, localPhone].filter(Boolean))
     .order('timestamp', { ascending: false })
     .limit(10);
 
@@ -228,6 +232,10 @@ export async function POST(request) {
     return NextResponse.json({ message: 'Name and phone are required for guest orders' }, { status: 400 });
   }
 
+  if (body.customerPhone && !normalizeGhanaPhone(body.customerPhone)) {
+    return NextResponse.json({ message: 'Enter a valid Ghana phone number (e.g. 0241234567).' }, { status: 400 });
+  }
+
   const validationMessage = await validateOrderingRules(body);
 
   if (validationMessage) {
@@ -235,7 +243,7 @@ export async function POST(request) {
   }
 
   // Use authenticated client if we have a token, otherwise use anon key (requires permissive RLS)
-  const supabase = createServerSupabaseClient(isGuest ? undefined : accessToken);
+  const supabase = createServiceSupabaseClient();
   const payload = buildOrderPayload(body);
   if (isGuest) {
     payload.notes = `[Guest] ${payload.notes}`;

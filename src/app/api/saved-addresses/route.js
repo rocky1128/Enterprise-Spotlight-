@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../lib/server-supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +12,7 @@ export async function GET(request) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('saved_addresses')
     .select('id, label, address, latitude, longitude, zone_id, created_at')
@@ -49,7 +49,7 @@ export async function POST(request) {
     return NextResponse.json({ message: 'Label and address are required' }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
 
   const { count, error: countError } = await supabase
     .from('saved_addresses')
@@ -107,7 +107,7 @@ export async function DELETE(request) {
     return NextResponse.json({ message: 'Address id is required' }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient(accessToken);
+  const supabase = createServiceSupabaseClient();
   const { error } = await supabase
     .from('saved_addresses')
     .delete()

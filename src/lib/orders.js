@@ -12,6 +12,16 @@ function buildHeaders(accessToken, includeJson = false) {
   return headers;
 }
 
+function buildOrderQueryParams(options = {}) {
+  const searchParams = new URLSearchParams();
+
+  if (options.orderAccessToken) {
+    searchParams.set('token', options.orderAccessToken);
+  }
+
+  return searchParams;
+}
+
 async function readJson(response, fallbackMessage) {
   const data = await response.json();
 
@@ -20,35 +30,6 @@ async function readJson(response, fallbackMessage) {
   }
 
   return data;
-}
-
-function buildOrderQueryParams(options = {}) {
-  const searchParams = new URLSearchParams();
-
-  // Prefer secure token over phone
-  if (options.orderAccessToken) {
-    searchParams.set('token', options.orderAccessToken);
-  } else if (options.phone) {
-    searchParams.set('phone', options.phone);
-  }
-
-  return searchParams;
-}
-
-function normalizeConfirmPaymentOptions(accessOrOptions) {
-  if (accessOrOptions && typeof accessOrOptions === 'object') {
-    return {
-      accessToken: accessOrOptions.accessToken || '',
-      orderAccessToken: accessOrOptions.orderAccessToken || '',
-      phone: accessOrOptions.phone || '',
-    };
-  }
-
-  return {
-    accessToken: accessOrOptions || '',
-    orderAccessToken: '',
-    phone: '',
-  };
 }
 
 export async function createOrder(payload, accessToken) {
@@ -62,12 +43,15 @@ export async function createOrder(payload, accessToken) {
   return { order: data.order, orderAccessToken: data.orderAccessToken || null };
 }
 
-export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, accessOrOptions, paymentMethod = null) {
-  const options = normalizeConfirmPaymentOptions(accessOrOptions);
-  const query = buildOrderQueryParams(options).toString();
+export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, options = {}, paymentMethod = null) {
+  const normalizedOptions = typeof options === 'string'
+    ? { accessToken: options }
+    : (options || {});
+  const searchParams = buildOrderQueryParams(normalizedOptions);
+  const query = searchParams.toString();
   const response = await fetch(`/api/orders/${orderId}/confirm-payment${query ? `?${query}` : ''}`, {
     method: 'POST',
-    headers: buildHeaders(options.accessToken, true),
+    headers: buildHeaders(normalizedOptions.accessToken, true),
     body: JSON.stringify({
       paymentReference,
       paymentAmount,
@@ -87,6 +71,20 @@ export async function getMyOrders(accessToken) {
 
   const data = await readJson(response, 'Failed to load orders');
   return data.orders || [];
+}
+
+export async function lookupGuestOrder(orderId, phone) {
+  const response = await fetch('/api/orders/lookup', {
+    method: 'POST',
+    headers: buildHeaders(null, true),
+    body: JSON.stringify({ orderId, phone }),
+  });
+
+  const data = await readJson(response, 'Failed to look up order');
+  return {
+    order: data.order ?? null,
+    orderAccessToken: data.orderAccessToken || null,
+  };
 }
 
 export async function getOrderById(orderId, options = {}) {

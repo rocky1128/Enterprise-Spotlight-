@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '../../../../lib/server-supabase';
+import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
 import { generateOtp, hashOtp } from '../../../../lib/otp';
 import { sendOtpEmail } from '../../../../lib/email';
 import { checkRateLimit } from '../../../../lib/rate-limit';
@@ -42,7 +42,7 @@ export async function POST(request) {
     );
   }
 
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
 
   // Check that there is actually a pending OTP for this email
   const { data: pending } = await supabase

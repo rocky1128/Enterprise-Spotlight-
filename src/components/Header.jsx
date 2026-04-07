@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -75,6 +76,8 @@ function LocationActionSheet({ onClose, onUseCurrentLocation, onOpenMap, onSearc
 }
 
 export default function Header() {
+  const LOCATION_DROPDOWN_GAP = 8;
+  const LOCATION_DROPDOWN_MARGIN = 16;
   const {
     totalItems,
     customerInfo,
@@ -94,8 +97,10 @@ export default function Header() {
   const [locationError, setLocationError] = useState('');
   const locationMenuRef = useRef(null);
   const locationButtonRef = useRef(null);
-  const [dropdownPos, setDropdownPos] = useState({ top: 0, right: 0 });
-  const isAuthPage = pathname.startsWith('/auth') || pathname.startsWith('/rider');
+  const locationDropdownRef = useRef(null);
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, right: LOCATION_DROPDOWN_MARGIN });
+  const [isClient, setIsClient] = useState(false);
+  const isAuthPage = pathname.startsWith('/auth');
 
   useRoutePrefetch(isAuthenticated
     ? ['/', '/menu', '/track', '/cart', '/profile', '/checkout']
@@ -119,20 +124,57 @@ export default function Header() {
 
     return activeDeliveryAddress;
   }, [activeDeliveryAddress, detectedLocation]);
+  const mapPickerInitialLocation = {
+    fullAddress: detectedLocation?.fullAddress || customerInfo.address,
+    latitude: detectedLocation?.latitude || customerInfo.latitude,
+    longitude: detectedLocation?.longitude || customerInfo.longitude,
+  };
 
   const locationLabel = activeDeliveryLabel || 'Set location';
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  const updateDropdownPosition = () => {
+    if (!locationButtonRef.current || typeof window === 'undefined') return;
+
+    const rect = locationButtonRef.current.getBoundingClientRect();
+    const panelHeight = locationDropdownRef.current?.offsetHeight ?? 0;
+    const maxTop = Math.max(
+      LOCATION_DROPDOWN_MARGIN,
+      window.innerHeight - panelHeight - LOCATION_DROPDOWN_MARGIN,
+    );
+
+    setDropdownPos({
+      top: Math.min(maxTop, rect.bottom + LOCATION_DROPDOWN_GAP),
+      right: Math.max(LOCATION_DROPDOWN_MARGIN, window.innerWidth - rect.right),
+    });
+  };
 
   useEffect(() => {
     if (!isLocationMenuOpen) return undefined;
 
     const handleClickAway = (event) => {
-      if (!locationMenuRef.current?.contains(event.target)) {
+      if (
+        !locationMenuRef.current?.contains(event.target)
+        && !locationDropdownRef.current?.contains(event.target)
+      ) {
         setIsLocationMenuOpen(false);
       }
     };
 
+    updateDropdownPosition();
+
     document.addEventListener('mousedown', handleClickAway);
-    return () => document.removeEventListener('mousedown', handleClickAway);
+    window.addEventListener('resize', updateDropdownPosition);
+    window.addEventListener('scroll', updateDropdownPosition, true);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickAway);
+      window.removeEventListener('resize', updateDropdownPosition);
+      window.removeEventListener('scroll', updateDropdownPosition, true);
+    };
   }, [isLocationMenuOpen]);
 
   const handleUseCurrentLocation = async () => {
@@ -142,8 +184,8 @@ export default function Header() {
 
     try {
       const location = await detectCurrentLocationAddress({
-        targetAccuracy: 35,
-        minimumAcceptedAccuracy: 120,
+        targetAccuracy: 25,
+        minimumAcceptedAccuracy: 80,
         timeoutMs: 20000,
         maximumAge: 0,
       });
@@ -258,10 +300,6 @@ export default function Header() {
                 onClick={() => {
                   setLocationError('');
                   setLocationStatus('');
-                  if (locationButtonRef.current) {
-                    const rect = locationButtonRef.current.getBoundingClientRect();
-                    setDropdownPos({ top: rect.bottom + 8, right: window.innerWidth - rect.right });
-                  }
                   setIsLocationMenuOpen((current) => !current);
                 }}
                 className="inline-flex h-10 items-center gap-2 rounded-full border border-ink-200 bg-[#f6f4f1] px-2.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-[#efebe6] sm:px-3"
@@ -277,54 +315,6 @@ export default function Header() {
                 </svg>
               </button>
 
-              {isLocationMenuOpen && (
-                <div
-                  className="fixed z-[9999] w-[260px] rounded-2xl border border-ink-200 bg-white p-4 shadow-float"
-                  style={{ top: `${dropdownPos.top}px`, right: `${dropdownPos.right}px` }}
-                >
-                  <p className="px-1 text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Delivery location</p>
-                  <p className="mt-2 truncate px-1 text-sm font-semibold text-ink-900">{locationLabel}</p>
-                  <div className="mt-3 space-y-2">
-                    <button
-                      type="button"
-                      onClick={handleUseCurrentLocation}
-                      disabled={isLocating}
-                      className="flex w-full items-center justify-between rounded-xl bg-brand-500 px-3 py-3 text-left text-sm font-semibold text-white disabled:opacity-60 transition-colors hover:bg-brand-600"
-                    >
-                      <span>{isLocating ? 'Locating...' : 'Use my current location'}</span>
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9 9 0 100-18 9 9 0 000 18zm0-13.5v4.5l3 1.5" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenMapPicker}
-                      className="flex w-full items-center justify-between rounded-xl border border-ink-200 px-3 py-3 text-left text-sm font-semibold text-ink-800 transition-colors hover:bg-surface-50"
-                    >
-                      <span>Pin on map</span>
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsLocationMenuOpen(false);
-                        setIsPlacesModalOpen(true);
-                      }}
-                      className="flex w-full items-center justify-between rounded-xl border border-ink-200 px-3 py-3 text-left text-sm font-semibold text-ink-800 transition-colors hover:bg-surface-50"
-                    >
-                      <span>Search address</span>
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                      </svg>
-                    </button>
-                  </div>
-                  {locationError && <p className="mt-3 px-1 text-xs text-brand-600">{locationError}</p>}
-                  {!locationError && locationStatus && <p className="mt-3 px-1 text-xs text-ink-500">{locationStatus}</p>}
-                </div>
-              )}
             </div>
 
             <Link
@@ -370,11 +360,7 @@ export default function Header() {
 
       {isMapPickerOpen && (
         <LocationMapPicker
-          initialLocation={{
-            fullAddress: customerInfo.address,
-            latitude: customerInfo.latitude,
-            longitude: customerInfo.longitude,
-          }}
+          initialLocation={mapPickerInitialLocation}
           restaurantLocation={restaurantLocation}
           onClose={() => setIsMapPickerOpen(false)}
           onConfirm={(location) => {
@@ -411,6 +397,57 @@ export default function Header() {
           setIsMapPickerOpen(true);
         }}
       />
+
+      {isClient && isLocationMenuOpen && createPortal(
+        <div
+          ref={locationDropdownRef}
+          className="fixed z-[200] w-[260px] rounded-2xl border border-ink-200 bg-white p-4 shadow-float"
+          style={{ top: `${dropdownPos.top}px`, right: `${dropdownPos.right}px`, maxWidth: `calc(100vw - ${LOCATION_DROPDOWN_MARGIN * 2}px)` }}
+        >
+          <p className="px-1 text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Delivery location</p>
+          <p className="mt-2 truncate px-1 text-sm font-semibold text-ink-900">{locationLabel}</p>
+          <div className="mt-3 space-y-2">
+            <button
+              type="button"
+              onClick={handleUseCurrentLocation}
+              disabled={isLocating}
+              className="flex w-full items-center justify-between rounded-xl bg-brand-500 px-3 py-3 text-left text-sm font-semibold text-white transition-colors hover:bg-brand-600 disabled:opacity-60"
+            >
+              <span>{isLocating ? 'Locating...' : 'Use my current location'}</span>
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9 9 0 100-18 9 9 0 000 18zm0-13.5v4.5l3 1.5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenMapPicker}
+              className="flex w-full items-center justify-between rounded-xl border border-ink-200 px-3 py-3 text-left text-sm font-semibold text-ink-800 transition-colors hover:bg-surface-50"
+            >
+              <span>Pin on map</span>
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLocationMenuOpen(false);
+                setIsPlacesModalOpen(true);
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-ink-200 px-3 py-3 text-left text-sm font-semibold text-ink-800 transition-colors hover:bg-surface-50"
+            >
+              <span>Search address</span>
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+            </button>
+          </div>
+          {locationError && <p className="mt-3 px-1 text-xs text-brand-600">{locationError}</p>}
+          {!locationError && locationStatus && <p className="mt-3 px-1 text-xs text-ink-500">{locationStatus}</p>}
+        </div>,
+        document.body,
+      )}
     </>
   );
 }

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../../lib/server-supabase';
 import { normalizeOrder } from '../../../../lib/order-status';
 import { verifyOrderAccessToken } from '../../../../lib/order-access-token';
+import { normalizeGhanaPhone } from '../../../../lib/ghana-phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,12 +10,8 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
 };
 
-function normalizePhone(value = '') {
-  return value.replace(/\s/g, '');
-}
-
 async function loadOrder(id) {
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('orders')
     .select('*')
@@ -32,14 +29,16 @@ async function isAuthorizedForOrder(request, order) {
   const { accessToken, user } = await getAuthenticatedUser(request);
 
   if (user && accessToken) {
-    const supabase = createServerSupabaseClient(accessToken);
+    const supabase = createServiceSupabaseClient();
     const { data: profile } = await supabase
       .from('customers')
       .select('phone')
       .eq('id', user.id)
       .single();
 
-    if (profile?.phone && normalizePhone(profile.phone) === normalizePhone(order.customer_phone)) {
+    const profilePhone = normalizeGhanaPhone(profile?.phone || '') || String(profile?.phone || '').replace(/\s/g, '');
+    const orderPhone = normalizeGhanaPhone(order.customer_phone || '') || String(order.customer_phone || '').replace(/\s/g, '');
+    if (profilePhone && profilePhone === orderPhone) {
       return true;
     }
   }
@@ -50,17 +49,11 @@ async function isAuthorizedForOrder(request, order) {
     return true;
   }
 
-  // Legacy: accept phone param during transition period (to be removed)
-  const phone = request.nextUrl.searchParams.get('phone') || '';
-  if (normalizePhone(phone) && normalizePhone(phone) === normalizePhone(order.customer_phone)) {
-    return true;
-  }
-
   return false;
 }
 
 async function loadLatestAssignment(orderId) {
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
   const { data } = await supabase
     .from('rider_assignments')
     .select('id, rider_id, status')
@@ -229,7 +222,7 @@ export async function PATCH(request, { params }) {
     updates.rider_feedback_note = riderRating <= 3 ? (riderFeedbackNote || null) : null;
   }
 
-  const supabase = createServerSupabaseClient();
+  const supabase = createServiceSupabaseClient();
   const { data, error } = await supabase
     .from('orders')
     .update(updates)

@@ -1,12 +1,8 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { createServerSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
+import { createServiceSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
 import { verifyPaystackTransaction } from '../../../../../lib/paystack-server';
+import { normalizeGhanaPhone } from '../../../../../lib/ghana-phone';
 import { verifyOrderAccessToken } from '../../../../../lib/order-access-token';
-
-function normalizePhone(value = '') {
-  return value.replace(/\s/g, '');
-}
 
 function normalizeCurrencyAmount(value) {
   const numeric = Number(value);
@@ -35,20 +31,8 @@ function createPrivilegedSupabaseClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!supabaseUrl || !serviceRoleKey) {
-    return null;
-  }
-
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
-}
-
-export async function POST(request, { params }) {
-  const { accessToken, user } = await getAuthenticatedUser(request);
+  const body = await request.json();
+  const supabase = createServiceSupabaseClient();
 
   const body = await request.json();
   const privilegedSupabase = createPrivilegedSupabaseClient();
@@ -66,27 +50,20 @@ export async function POST(request, { params }) {
   let authorized = false;
 
   if (user && accessToken) {
-    const supabase = createServerSupabaseClient(accessToken);
     const { data: profile } = await supabase
       .from('customers')
       .select('phone')
       .eq('id', user.id)
       .single();
 
-    authorized = Boolean(profile?.phone && normalizePhone(profile.phone) === normalizePhone(existingOrder.customer_phone));
+    const profilePhone = normalizeGhanaPhone(profile?.phone || '') || String(profile?.phone || '').replace(/\s/g, '');
+    const orderPhone = normalizeGhanaPhone(existingOrder.customer_phone || '') || String(existingOrder.customer_phone || '').replace(/\s/g, '');
+    authorized = Boolean(profilePhone && orderPhone && profilePhone === orderPhone);
   }
 
-  if (!authorized) {
-    const accessTokenParam = request.nextUrl.searchParams.get('token') || '';
-    authorized = Boolean(
-      accessTokenParam
-      && verifyOrderAccessToken(existingOrder.id, existingOrder.customer_phone, accessTokenParam),
-    );
-  }
-
-  if (!authorized) {
-    const phoneParam = request.nextUrl.searchParams.get('phone') || '';
-    authorized = Boolean(normalizePhone(phoneParam) && normalizePhone(phoneParam) === normalizePhone(existingOrder.customer_phone));
+  const orderAccessToken = request.nextUrl.searchParams.get('token') || '';
+  if (!authorized && orderAccessToken && verifyOrderAccessToken(existingOrder.id, existingOrder.customer_phone, orderAccessToken)) {
+    authorized = true;
   }
 
   if (!authorized) {

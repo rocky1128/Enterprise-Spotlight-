@@ -12,9 +12,8 @@ import { generateReference, initiatePayment, preloadPaymentClient } from '../../
 import { resolveAddressSuggestion, searchAddressSuggestions } from '../../lib/geocoding';
 import { detectCurrentLocationAddress } from '../../lib/current-location';
 import { formatScheduleLabel } from '../../lib/scheduling';
+import { formatGhanaPhoneForDisplay, isValidGhanaPhone, normalizeGhanaPhone } from '../../lib/ghana-phone';
 import { useRoutePrefetch } from '../../hooks/useRoutePrefetch';
-
-const GHANA_PHONE_REGEX = /^0[235]\d{8}$/;
 
 const PAYMENT_OPTIONS = [
   {
@@ -214,6 +213,11 @@ export default function CheckoutPage() {
   const scheduleSummary = schedule.type === 'slot' && schedule.slot
     ? formatScheduleLabel(schedule.slot)
     : 'Pick a time';
+  const mapPickerInitialLocation = {
+    fullAddress: detectedLocation?.fullAddress || customerInfo.address,
+    latitude: detectedLocation?.latitude || customerInfo.latitude,
+    longitude: detectedLocation?.longitude || customerInfo.longitude,
+  };
 
   useRoutePrefetch(['/cart', '/menu', '/order', '/track']);
 
@@ -271,7 +275,7 @@ export default function CheckoutPage() {
     }
 
     if (!customerInfo.phone && profile?.phone) {
-      setCustomerInfo((current) => ({ ...current, phone: profile.phone }));
+      setCustomerInfo((current) => ({ ...current, phone: formatGhanaPhoneForDisplay(profile.phone) }));
     }
   }, [customerInfo.name, customerInfo.phone, profile?.full_name, profile?.phone, setCustomerInfo]);
 
@@ -365,8 +369,8 @@ export default function CheckoutPage() {
 
     try {
       const location = await detectCurrentLocationAddress({
-        targetAccuracy: 35,
-        minimumAcceptedAccuracy: 120,
+        targetAccuracy: 25,
+        minimumAcceptedAccuracy: 80,
         timeoutMs: 20000,
         maximumAge: 0,
       });
@@ -415,7 +419,7 @@ export default function CheckoutPage() {
 
     if (!contactPhone.trim()) {
       nextErrors.phone = 'Required';
-    } else if (!GHANA_PHONE_REGEX.test(contactPhone.replace(/\s/g, ''))) {
+    } else if (!isValidGhanaPhone(contactPhone)) {
       nextErrors.phone = 'Enter a valid Ghana number such as 0241234567';
     }
 
@@ -452,7 +456,7 @@ export default function CheckoutPage() {
     setPaymentError('');
 
     try {
-      const normalizedPhone = contactPhone.replace(/\s/g, '');
+      const normalizedPhone = normalizeGhanaPhone(contactPhone);
       const paymentReference = generateReference();
       const savedAddressLabel = savedAddresses.find((address) => address.id === selectedAddressId)?.label || '';
       const scheduleLabel = schedule.type === 'slot' && schedule.slot
@@ -541,11 +545,13 @@ export default function CheckoutPage() {
             const data = await response.json();
 
             if (data.success) {
-              await confirmOrderPayment(order.id, transaction.reference, data.amount, {
-                accessToken,
-                orderAccessToken: orderToken,
-                phone: normalizedPhone,
-              }, paymentMethod);
+              await confirmOrderPayment(
+                order.id,
+                transaction.reference,
+                data.amount,
+                { accessToken, orderAccessToken: orderToken },
+                paymentMethod,
+              );
             }
           } catch {
             // The order page and webhook can reconcile payment if verification is delayed.
@@ -952,7 +958,7 @@ export default function CheckoutPage() {
                     value={contactPhone}
                     onChange={(event) => setCustomerInfo((current) => ({ ...current, phone: event.target.value }))}
                     className={errors.phone ? 'input-field-error' : 'input-field'}
-                    placeholder="0241234567"
+                    placeholder="0241234567 or +233241234567"
                   />
                   {errors.phone && <p className="mt-1 text-xs text-brand-600">{errors.phone}</p>}
                 </div>
@@ -1124,11 +1130,7 @@ export default function CheckoutPage() {
 
       {isMapPickerOpen && (
         <LocationMapPicker
-          initialLocation={{
-            fullAddress: customerInfo.address,
-            latitude: customerInfo.latitude,
-            longitude: customerInfo.longitude,
-          }}
+          initialLocation={mapPickerInitialLocation}
           restaurantLocation={restaurantLocation}
           onClose={() => setIsMapPickerOpen(false)}
           onConfirm={(location) => {

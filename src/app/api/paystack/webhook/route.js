@@ -1,7 +1,21 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { createClient } from '@supabase/supabase-js';
 import { verifyPaystackTransaction } from '../../../../lib/paystack-server';
+import { createServiceSupabaseClient } from '../../../../lib/server-supabase';
+
+function buildUpdatedNotes(existingNotes = '', paymentReference = '') {
+  const cleanedSegments = String(existingNotes || '')
+    .split('|')
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+    .filter((segment) => !segment.startsWith('Payment ref:'));
+
+  if (paymentReference) {
+    cleanedSegments.push(`Payment ref: ${paymentReference}`);
+  }
+
+  return cleanedSegments.join(' | ') || '[Online Order]';
+}
 
 /**
  * POST /api/paystack/webhook
@@ -11,15 +25,9 @@ import { verifyPaystackTransaction } from '../../../../lib/paystack-server';
  */
 export async function POST(request) {
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!secretKey) {
     return NextResponse.json({ error: 'Not configured' }, { status: 500 });
-  }
-
-  if (!supabaseUrl || !supabaseKey) {
-    return NextResponse.json({ error: 'Supabase not configured' }, { status: 500 });
   }
 
   // Verify webhook signature
@@ -50,13 +58,19 @@ export async function POST(request) {
         return NextResponse.json({ received: true });
       }
 
-      const supabase = createClient(supabaseUrl, supabaseKey);
+      const supabase = createServiceSupabaseClient();
 
       const orderId = verification.orderId || metadata?.order_id || metadata?.orderId;
       if (!orderId) {
         console.error('No orderId in webhook metadata');
         return NextResponse.json({ received: true });
       }
+
+      const { data: existingOrder } = await supabase
+        .from('orders')
+        .select('notes')
+        .eq('id', orderId)
+        .maybeSingle();
 
       // Update the order to paid
       const { error } = await supabase
@@ -67,7 +81,7 @@ export async function POST(request) {
           last_modified: new Date().toISOString(),
           payment_method: verification.channel || 'mobile_money',
           payment_amount: verification.amount ?? amount / 100,
-          notes: `[Online Order] Payment confirmed via webhook. Ref: ${verification.reference || reference}`,
+          notes: buildUpdatedNotes(existingOrder?.notes, verification.reference || reference),
         })
         .eq('id', orderId);
 
