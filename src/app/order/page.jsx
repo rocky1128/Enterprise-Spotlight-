@@ -310,6 +310,7 @@ function RatingSelector({ title, subtitle, value, onChange, children }) {
 function OrderContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get('id');
+  const paymentReference = searchParams.get('ref') || '';
   const orderAccessToken = searchParams.get('token') || '';
   const { user, accessToken } = useAuth();
   const { showToast } = useToast();
@@ -405,7 +406,6 @@ function OrderContent() {
         const updatedOrder = await confirmOrderPayment(orderId, paymentReference, data.amount, {
           accessToken,
           orderAccessToken,
-          phone: guestPhone,
         });
 
         setOrder(updatedOrder);
@@ -416,7 +416,7 @@ function OrderContent() {
         setPaymentMessage('Payment received. Confirming now. This page will update automatically.');
       }
     })();
-  }, [orderId, paymentReference, order, accessToken, orderAccessToken, guestPhone, showToast]);
+  }, [orderId, paymentReference, order, accessToken, orderAccessToken, showToast]);
 
   /* ── ratings hydration ── */
 
