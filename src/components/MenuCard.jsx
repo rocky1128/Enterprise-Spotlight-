@@ -37,7 +37,7 @@ export default function MenuCard({ item }) {
   return (
     <div className={`card-hover group flex h-full min-w-0 flex-col ${soldOut ? 'opacity-70' : ''}`}>
       {/* Image */}
-      <div className="relative aspect-[1/1.02] bg-surface-100 overflow-hidden sm:aspect-[16/10]">
+      <div className="relative aspect-square bg-surface-100 overflow-hidden">
         {/* Sold-out overlay */}
         {soldOut && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-ink-900/40 backdrop-blur-[2px]">
