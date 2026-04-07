@@ -1,19 +1,12 @@
 import { NextResponse } from 'next/server';
-import { buildPosSessionToken, verifyPosCredentials } from '../../../../lib/pos-session';
+import { buildPosSessionToken, hasConfiguredPosUsers, verifyPosCredentials } from '../../../../lib/pos-session';
+import { checkRateLimit } from '../../../../lib/rate-limit';
+import { buildPosCorsHeaders, isPosCorsOriginAllowed } from '../../../../lib/pos-cors';
 
 export const dynamic = 'force-dynamic';
 
 function corsHeaders(request) {
-  const origin = request.headers.get('origin') || '*';
-
-  return {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'POST,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Max-Age': '86400',
-    'Cache-Control': 'no-store',
-    Vary: 'Origin',
-  };
+  return buildPosCorsHeaders(request, 'POST,OPTIONS');
 }
 
 function json(request, body, init = {}) {
@@ -26,7 +19,24 @@ function json(request, body, init = {}) {
   });
 }
 
+function getClientIp(request) {
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+}
+
+function requireAllowedOrigin(request) {
+  if (!isPosCorsOriginAllowed(request)) {
+    return json(request, { message: 'Forbidden origin' }, { status: 403 });
+  }
+
+  return null;
+}
+
 export async function OPTIONS(request) {
+  const originError = requireAllowedOrigin(request);
+  if (originError) {
+    return originError;
+  }
+
   return new NextResponse(null, {
     status: 204,
     headers: corsHeaders(request),
@@ -34,8 +44,44 @@ export async function OPTIONS(request) {
 }
 
 export async function POST(request) {
+  const originError = requireAllowedOrigin(request);
+  if (originError) {
+    return originError;
+  }
+
   try {
-    const { username, password } = await request.json();
+    const body = await request.json();
+    const { username, password } = body || {};
+    const normalizedUsername = String(username || '').trim().toLowerCase();
+    const ip = getClientIp(request);
+
+    const ipRateLimit = checkRateLimit(`pos-login-ip:${ip}`, { maxAttempts: 20, windowMs: 60 * 1000 });
+    const userRateLimit = checkRateLimit(`pos-login-user:${normalizedUsername || 'unknown'}`, { maxAttempts: 10, windowMs: 60 * 1000 });
+
+    if (!ipRateLimit.allowed || !userRateLimit.allowed) {
+      const retryAfterMs = Math.max(
+        ipRateLimit.retryAfterMs || 0,
+        userRateLimit.retryAfterMs || 0,
+      );
+      return json(
+        request,
+        { message: 'Too many sign-in attempts. Please wait and try again.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil(retryAfterMs / 1000)) } },
+      );
+    }
+
+    if (!hasConfiguredPosUsers()) {
+      return json(
+        request,
+        { message: 'POS login is unavailable right now.' },
+        { status: 503 },
+      );
+    }
+
+    if (!normalizedUsername || !String(password || '')) {
+      return json(request, { message: 'Username and password are required.' }, { status: 400 });
+    }
+
     const user = verifyPosCredentials(username, password);
 
     if (!user) {
@@ -46,7 +92,7 @@ export async function POST(request) {
       accessToken: buildPosSessionToken(user),
       user,
     });
-  } catch (error) {
-    return json(request, { message: error?.message || 'Could not sign in' }, { status: 500 });
+  } catch {
+    return json(request, { message: 'Could not sign in' }, { status: 500 });
   }
 }

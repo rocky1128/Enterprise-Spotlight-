@@ -44,23 +44,49 @@ export function AuthProvider({ children }) {
   const fetchProfile = useCallback(async (accessToken) => {
     if (!accessToken) {
       setProfile(null);
-      return null;
+      return {
+        profile: null,
+        unauthorized: true,
+        transientFailure: false,
+      };
     }
 
-    const response = await fetch('/api/profile', {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+    try {
+      const response = await fetch('/api/profile', {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
 
-    if (!response.ok) {
+      if (!response.ok) {
+        const unauthorized = response.status === 401 || response.status === 403;
+        if (unauthorized) {
+          setProfile(null);
+        }
+
+        return {
+          profile: null,
+          unauthorized,
+          transientFailure: !unauthorized,
+        };
+      }
+
+      const data = await response.json();
+      const nextProfile = data.profile ?? null;
+      setProfile(nextProfile);
+      return {
+        profile: nextProfile,
+        unauthorized: false,
+        transientFailure: false,
+      };
+    } catch {
       setProfile(null);
-      return null;
+      return {
+        profile: null,
+        unauthorized: false,
+        transientFailure: true,
+      };
     }
-
-    const data = await response.json();
-    setProfile(data.profile ?? null);
-    return data.profile ?? null;
   }, []);
 
   useEffect(() => {
@@ -88,9 +114,25 @@ export function AuthProvider({ children }) {
           return;
         }
 
-        const nextProfile = await fetchProfile(accessToken);
+        const profileResult = await fetchProfile(accessToken);
 
-        if (!nextProfile) {
+        if (profileResult.profile) {
+          const nextSession = {
+            access_token: accessToken,
+            user: {
+              id: profileResult.profile.id,
+              email: profileResult.profile.email || null,
+              phone: profileResult.profile.phone || null,
+            },
+          };
+
+          if (isMounted) {
+            applySession(nextSession, profileResult.profile);
+          }
+          return;
+        }
+
+        if (profileResult.unauthorized) {
           window.localStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY);
           if (isMounted) {
             applySession(null, null);
@@ -98,17 +140,17 @@ export function AuthProvider({ children }) {
           return;
         }
 
-        const nextSession = {
+        const fallbackSession = {
           access_token: accessToken,
-          user: {
-            id: nextProfile.id,
-            email: nextProfile.email || null,
-            phone: nextProfile.phone || null,
-          },
+          user: storedSession?.user ?? null,
         };
 
         if (isMounted) {
-          applySession(nextSession, nextProfile);
+          applySession(fallbackSession, null);
+        }
+      } catch {
+        if (isMounted) {
+          applySession(null, null);
         }
       } finally {
         if (isMounted) {
@@ -123,6 +165,16 @@ export function AuthProvider({ children }) {
       isMounted = false;
     };
   }, [applySession, fetchProfile]);
+
+  const refreshProfile = async () => {
+    const result = await fetchProfile(session?.access_token);
+    if (result.unauthorized) {
+      persistSession(null, null);
+      return null;
+    }
+    return result.profile ?? null;
+  };
+
 
   const signUp = async ({ email, phone, fullName, password }) => {
     const response = await fetch('/api/auth/signup', {
@@ -271,7 +323,7 @@ export function AuthProvider({ children }) {
       setPassword,
       signOut,
       updateProfile,
-      refreshProfile: () => fetchProfile(session?.access_token),
+      refreshProfile,
       isAuthenticated: !!user,
     }}>
       {children}

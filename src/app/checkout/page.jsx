@@ -519,15 +519,6 @@ export default function CheckoutPage() {
         // Award points for this order (after payment succeeds — handled in onSuccess)
       }
 
-      // Apply referral discount (award bonus points to referrer)
-      if (referralStatus === 'valid' && referralCode) {
-        fetch('/api/referral', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: referralCode, action: 'apply' }),
-        }).catch(() => {});
-      }
-
       await initiatePayment({
         email: user?.email || `${normalizedPhone}@customer.komiskenkey.com`,
         amount: finalTotal,
@@ -564,6 +555,14 @@ export default function CheckoutPage() {
               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
               body: JSON.stringify({ action: 'award', orderTotal: finalTotal }),
             }).catch(() => {});
+
+            if (referralStatus === 'valid' && referralCode) {
+              fetch('/api/referral', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+                body: JSON.stringify({ code: referralCode, action: 'apply', orderId: order.id }),
+              }).catch(() => {});
+            }
           }
 
           clearCart();

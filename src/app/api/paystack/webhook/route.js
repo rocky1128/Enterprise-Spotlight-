@@ -17,6 +17,28 @@ function buildUpdatedNotes(existingNotes = '', paymentReference = '') {
   return cleanedSegments.join(' | ') || '[Online Order]';
 }
 
+function isValidWebhookSignature(body, signature, secretKey) {
+  const normalizedSignature = String(signature || '').trim();
+  if (!normalizedSignature || !secretKey) {
+    return false;
+  }
+
+  try {
+    const expectedHash = crypto
+      .createHmac('sha512', secretKey)
+      .update(body)
+      .digest('hex');
+
+    const expectedBuffer = Buffer.from(expectedHash, 'hex');
+    const providedBuffer = Buffer.from(normalizedSignature, 'hex');
+
+    return expectedBuffer.length === providedBuffer.length
+      && crypto.timingSafeEqual(expectedBuffer, providedBuffer);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * POST /api/paystack/webhook
  * Paystack sends webhook events here when payment status changes.
@@ -34,17 +56,17 @@ export async function POST(request) {
   const body = await request.text();
   const signature = request.headers.get('x-paystack-signature');
 
-  const hash = crypto
-    .createHmac('sha512', secretKey)
-    .update(body)
-    .digest('hex');
-
-  if (hash !== signature) {
+  if (!isValidWebhookSignature(body, signature, secretKey)) {
     console.error('Invalid Paystack webhook signature');
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
 
-  const event = JSON.parse(body);
+  let event;
+  try {
+    event = JSON.parse(body);
+  } catch {
+    return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  }
 
   // Only handle successful charges
   if (event.event === 'charge.success') {

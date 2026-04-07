@@ -1,61 +1,71 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 const POS_SESSION_PREFIX = 'pos:';
 const SESSION_SEPARATOR = '.';
 const TOKEN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-const DEFAULT_POS_USERS = [
-  {
-    username: 'admin',
-    password: 'admin5746',
-    role: 'admin',
-    fullName: 'Administrator',
-    permissions: ['pos', 'queue', 'kitchen', 'history', 'riders', 'analytics', 'approvals', 'expenses', 'inventory'],
-  },
-  {
-    username: 'employee',
-    password: 'emp123',
-    role: 'employee',
-    fullName: 'Employee',
-    permissions: ['pos', 'queue', 'kitchen', 'history', 'myexpenses'],
-  },
-  {
-    username: 'nana',
-    password: 'ny3452',
-    role: 'employee',
-    fullName: 'Nana Yaw',
-    permissions: ['pos', 'queue', 'kitchen', 'history', 'myexpenses', 'inventory'],
-  },
-  {
-    username: 'kitchen',
-    password: 'kit123',
-    role: 'kitchen',
-    fullName: 'Kitchen Staff',
-    permissions: ['kitchen'],
-  },
-];
+const HASHED_PASSWORD_PREFIX = 'sha256:';
 
 function getPosSessionSecret() {
-  return process.env.POS_SESSION_SECRET || process.env.SESSION_TOKEN_SECRET || process.env.PAYSTACK_SECRET_KEY || '';
+  return process.env.POS_SESSION_SECRET || process.env.SESSION_TOKEN_SECRET || '';
+}
+
+function normalizeUsername(value = '') {
+  return String(value || '').trim().toLowerCase();
+}
+
+function normalizePermissions(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return [...new Set(
+    value
+      .map((permission) => String(permission || '').trim())
+      .filter(Boolean),
+  )];
+}
+
+function normalizeUser(entry = {}) {
+  const username = normalizeUsername(entry.username);
+  const password = String(entry.password || '');
+
+  if (!username || !password) {
+    return null;
+  }
+
+  return {
+    username,
+    password,
+    role: String(entry.role || 'employee').trim() || 'employee',
+    fullName: String(entry.fullName || entry.full_name || username).trim() || username,
+    permissions: normalizePermissions(entry.permissions),
+  };
 }
 
 function getPosUsers() {
   const raw = process.env.POS_STAFF_USERS_JSON || '';
 
   if (!raw) {
-    return DEFAULT_POS_USERS;
+    return [];
   }
 
   try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      return parsed;
+      return parsed
+        .map((entry) => normalizeUser(entry))
+        .filter(Boolean);
     }
   } catch {
-    // Fall back to the built-in list for compatibility.
+    return [];
   }
 
-  return DEFAULT_POS_USERS;
+  return [];
+}
+
+export function hasConfiguredPosUsers() {
+  return getPosUsers().length > 0;
 }
 
 function buildPayload(user, issuedAt) {
@@ -69,7 +79,7 @@ function buildPayload(user, issuedAt) {
 function signPayload(payload) {
   const secret = getPosSessionSecret();
   if (!secret) {
-    throw new Error('Missing POS_SESSION_SECRET, SESSION_TOKEN_SECRET, or PAYSTACK_SECRET_KEY');
+    throw new Error('Missing POS_SESSION_SECRET or SESSION_TOKEN_SECRET');
   }
 
   return createHmac('sha256', secret).update(payload).digest('hex');
@@ -95,12 +105,35 @@ function sanitizeUser(user) {
   };
 }
 
+function verifyStoredPassword(storedPassword, providedPassword) {
+  const normalizedStoredPassword = String(storedPassword || '').trim();
+
+  if (normalizedStoredPassword.startsWith(HASHED_PASSWORD_PREFIX)) {
+    const storedHex = normalizedStoredPassword.slice(HASHED_PASSWORD_PREFIX.length).trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(storedHex)) {
+      return false;
+    }
+
+    const expectedBuffer = Buffer.from(storedHex, 'hex');
+    const actualHex = createHash('sha256').update(String(providedPassword || ''), 'utf8').digest('hex');
+    const actualBuffer = Buffer.from(actualHex, 'hex');
+
+    if (expectedBuffer.length !== actualBuffer.length) {
+      return false;
+    }
+
+    return timingSafeEqual(expectedBuffer, actualBuffer);
+  }
+
+  return safeEqual(normalizedStoredPassword, providedPassword);
+}
+
 export function verifyPosCredentials(username, password) {
-  const normalizedUsername = String(username || '').trim().toLowerCase();
+  const normalizedUsername = normalizeUsername(username);
   const users = getPosUsers();
   const user = users.find((entry) => String(entry.username || '').trim().toLowerCase() === normalizedUsername);
 
-  if (!user || !safeEqual(user.password, password)) {
+  if (!user || !verifyStoredPassword(user.password, password)) {
     return null;
   }
 

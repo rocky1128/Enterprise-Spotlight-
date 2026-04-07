@@ -82,11 +82,17 @@ export async function getAuthenticatedUser(request) {
     return { accessToken: null, user: null, customer: null };
   }
 
-  const supabase = createServerSupabaseClient();
   const customerId = verifyAndExtractCustomerId(accessToken);
 
   if (customerId) {
-    const { data: customer, error } = await supabase
+    let customerLookupClient = null;
+    try {
+      customerLookupClient = createServiceSupabaseClient();
+    } catch {
+      customerLookupClient = createServerSupabaseClient();
+    }
+
+    const { data: customer, error } = await customerLookupClient
       .from('customers')
       .select('*')
       .eq('id', customerId)
@@ -107,6 +113,7 @@ export async function getAuthenticatedUser(request) {
     };
   }
 
+  const supabase = createServerSupabaseClient();
   const { data, error } = await supabase.auth.getUser(accessToken);
 
   if (error) {

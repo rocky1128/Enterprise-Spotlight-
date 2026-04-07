@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createServiceSupabaseClient } from '../../../lib/server-supabase';
 import { getPosUserFromRequest } from '../../../lib/pos-session';
 import { sendAssignedOrderPushNotification } from '../../../lib/rider-push';
+import { buildPosCorsHeaders, isPosCorsOriginAllowed } from '../../../lib/pos-cors';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,16 +17,7 @@ const ALLOWED_RESOURCES = new Set([
 ]);
 
 function corsHeaders(request) {
-  const origin = request.headers.get('origin') || '*';
-
-  return {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Max-Age': '86400',
-    'Cache-Control': 'no-store',
-    Vary: 'Origin',
-  };
+  return buildPosCorsHeaders(request, 'GET,POST,OPTIONS');
 }
 
 function json(request, body, init = {}) {
@@ -54,6 +46,14 @@ function requireUser(request) {
 function assertPermission(request, user, permission) {
   if (!hasPermission(user, permission)) {
     return json(request, { message: 'Forbidden' }, { status: 403 });
+  }
+
+  return null;
+}
+
+function requireAllowedOrigin(request) {
+  if (!isPosCorsOriginAllowed(request)) {
+    return json(request, { message: 'Forbidden origin' }, { status: 403 });
   }
 
   return null;
@@ -377,6 +377,11 @@ async function upsertRiderAssignment(supabase, payload) {
 }
 
 export async function OPTIONS(request) {
+  const originError = requireAllowedOrigin(request);
+  if (originError) {
+    return originError;
+  }
+
   return new NextResponse(null, {
     status: 204,
     headers: corsHeaders(request),
@@ -384,6 +389,11 @@ export async function OPTIONS(request) {
 }
 
 export async function GET(request) {
+  const originError = requireAllowedOrigin(request);
+  if (originError) {
+    return originError;
+  }
+
   const { error, user } = requireUser(request);
   if (error) {
     return error;
@@ -456,12 +466,13 @@ export async function GET(request) {
 
     return json(request, { message: 'Unsupported resource' }, { status: 400 });
   } catch (routeError) {
+    const isMissingServiceRole = routeError?.message === 'Missing Supabase service role configuration';
     return json(
       request,
       {
-        message: routeError?.message === 'Missing Supabase service role configuration'
+        message: isMissingServiceRole
           ? 'POS backend is missing SUPABASE_SERVICE_ROLE_KEY.'
-          : (routeError?.message || 'Server error'),
+          : 'Server error',
       },
       { status: 500 },
     );
@@ -469,6 +480,11 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  const originError = requireAllowedOrigin(request);
+  if (originError) {
+    return originError;
+  }
+
   const { error, user } = requireUser(request);
   if (error) {
     return error;
@@ -565,12 +581,13 @@ export async function POST(request) {
 
     return json(request, { message: 'Unsupported resource action' }, { status: 400 });
   } catch (routeError) {
+    const isMissingServiceRole = routeError?.message === 'Missing Supabase service role configuration';
     return json(
       request,
       {
-        message: routeError?.message === 'Missing Supabase service role configuration'
+        message: isMissingServiceRole
           ? 'POS backend is missing SUPABASE_SERVICE_ROLE_KEY.'
-          : (routeError?.message || 'Server error'),
+          : 'Server error',
       },
       { status: 500 },
     );
