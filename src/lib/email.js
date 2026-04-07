@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
 
-const DEFAULT_FROM = 'Komis Kenkey <onboarding@resend.dev>';
+const DEFAULT_FROM = 'Komis Kenkey <noreply@komiskenkey.com>';
 
 let resendClient = null;
 
