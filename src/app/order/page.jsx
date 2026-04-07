@@ -311,6 +311,7 @@ function RatingSelector({ title, subtitle, value, onChange, children }) {
 function OrderContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get('id');
+  const paymentReference = searchParams.get('ref') || '';
   const guestPhone = searchParams.get('phone') || '';
   const orderAccessToken = searchParams.get('token') || '';
   const { user, accessToken } = useAuth();
@@ -326,6 +327,7 @@ function OrderContent() {
   const ratingsSaveInFlightRef = useRef(false);
   const queuedRatingsRef = useRef(null);
   const ratingsSaveTimeoutRef = useRef(null);
+  const paymentRecoveryAttemptedRef = useRef('');
 
   useRoutePrefetch(['/menu', '/track', '/cart']);
 
@@ -398,6 +400,47 @@ function OrderContent() {
       if (presenceChannel) supabase.removeChannel(presenceChannel);
     };
   }, [orderId, accessToken, guestPhone]);
+
+  useEffect(() => {
+    if (!orderId || !paymentReference || !order || order.status !== 'pending_payment') {
+      return;
+    }
+
+    const recoveryKey = `${orderId}:${paymentReference}`;
+    if (paymentRecoveryAttemptedRef.current === recoveryKey) {
+      return;
+    }
+
+    paymentRecoveryAttemptedRef.current = recoveryKey;
+    setPaymentMessage('Confirming your payment...');
+
+    (async () => {
+      try {
+        const response = await fetch(`/api/paystack/verify?reference=${encodeURIComponent(paymentReference)}`, {
+          cache: 'no-store',
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          setPaymentMessage('');
+          return;
+        }
+
+        const updatedOrder = await confirmOrderPayment(orderId, paymentReference, data.amount, {
+          accessToken,
+          orderAccessToken,
+          phone: guestPhone,
+        });
+
+        setOrder(updatedOrder);
+        setTracking((current) => (current ? { ...current, order: updatedOrder } : current));
+        setPaymentMessage('');
+        showToast('Payment confirmed', 'success');
+      } catch {
+        setPaymentMessage('Payment received. Confirming now. This page will update automatically.');
+      }
+    })();
+  }, [orderId, paymentReference, order, accessToken, orderAccessToken, guestPhone, showToast]);
 
   /* ── ratings hydration ── */
 

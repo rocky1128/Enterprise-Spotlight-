@@ -541,7 +541,11 @@ export default function CheckoutPage() {
             const data = await response.json();
 
             if (data.success) {
-              await confirmOrderPayment(order.id, transaction.reference, data.amount, accessToken, paymentMethod);
+              await confirmOrderPayment(order.id, transaction.reference, data.amount, {
+                accessToken,
+                orderAccessToken: orderToken,
+                phone: normalizedPhone,
+              }, paymentMethod);
             }
           } catch {
             // The order page and webhook can reconcile payment if verification is delayed.

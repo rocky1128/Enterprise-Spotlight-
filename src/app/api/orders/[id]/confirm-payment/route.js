@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 import { createServerSupabaseClient, getAuthenticatedUser } from '../../../../../lib/server-supabase';
 import { verifyPaystackTransaction } from '../../../../../lib/paystack-server';
+import { verifyOrderAccessToken } from '../../../../../lib/order-access-token';
 
 function normalizePhone(value = '') {
   return value.replace(/\s/g, '');
@@ -29,23 +31,29 @@ function buildUpdatedNotes(existingNotes = '', paymentReference = '') {
   return cleanedSegments.join(' | ') || '[Online Order]';
 }
 
+function createPrivilegedSupabaseClient() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !serviceRoleKey) {
+    return null;
+  }
+
+  return createClient(supabaseUrl, serviceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
+
 export async function POST(request, { params }) {
   const { accessToken, user } = await getAuthenticatedUser(request);
 
-  if (!user || !accessToken) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-  }
-
   const body = await request.json();
-  const supabase = createServerSupabaseClient(accessToken);
-
-  const { data: profile } = await supabase
-    .from('customers')
-    .select('phone')
-    .eq('id', user.id)
-    .single();
-
-  const { data: existingOrder, error: orderError } = await supabase
+  const privilegedSupabase = createPrivilegedSupabaseClient();
+  const orderReader = privilegedSupabase || createServerSupabaseClient();
+  const { data: existingOrder, error: orderError } = await orderReader
     .from('orders')
     .select('*')
     .eq('id', params.id)
@@ -55,7 +63,33 @@ export async function POST(request, { params }) {
     return NextResponse.json({ message: 'Order not found' }, { status: 404 });
   }
 
-  if (!profile?.phone || normalizePhone(profile.phone) !== normalizePhone(existingOrder.customer_phone)) {
+  let authorized = false;
+
+  if (user && accessToken) {
+    const supabase = createServerSupabaseClient(accessToken);
+    const { data: profile } = await supabase
+      .from('customers')
+      .select('phone')
+      .eq('id', user.id)
+      .single();
+
+    authorized = Boolean(profile?.phone && normalizePhone(profile.phone) === normalizePhone(existingOrder.customer_phone));
+  }
+
+  if (!authorized) {
+    const accessTokenParam = request.nextUrl.searchParams.get('token') || '';
+    authorized = Boolean(
+      accessTokenParam
+      && verifyOrderAccessToken(existingOrder.id, existingOrder.customer_phone, accessTokenParam),
+    );
+  }
+
+  if (!authorized) {
+    const phoneParam = request.nextUrl.searchParams.get('phone') || '';
+    authorized = Boolean(normalizePhone(phoneParam) && normalizePhone(phoneParam) === normalizePhone(existingOrder.customer_phone));
+  }
+
+  if (!authorized) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
   }
 
@@ -88,7 +122,8 @@ export async function POST(request, { params }) {
     return NextResponse.json({ message: 'Payment amount does not match this order' }, { status: 400 });
   }
 
-  const { data, error } = await supabase
+  const orderWriter = privilegedSupabase || createServerSupabaseClient();
+  const { data, error } = await orderWriter
     .from('orders')
     .update({
       status: 'paid',

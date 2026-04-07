@@ -35,6 +35,22 @@ function buildOrderQueryParams(options = {}) {
   return searchParams;
 }
 
+function normalizeConfirmPaymentOptions(accessOrOptions) {
+  if (accessOrOptions && typeof accessOrOptions === 'object') {
+    return {
+      accessToken: accessOrOptions.accessToken || '',
+      orderAccessToken: accessOrOptions.orderAccessToken || '',
+      phone: accessOrOptions.phone || '',
+    };
+  }
+
+  return {
+    accessToken: accessOrOptions || '',
+    orderAccessToken: '',
+    phone: '',
+  };
+}
+
 export async function createOrder(payload, accessToken) {
   const response = await fetch('/api/orders', {
     method: 'POST',
@@ -46,10 +62,12 @@ export async function createOrder(payload, accessToken) {
   return { order: data.order, orderAccessToken: data.orderAccessToken || null };
 }
 
-export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, accessToken, paymentMethod = null) {
-  const response = await fetch(`/api/orders/${orderId}/confirm-payment`, {
+export async function confirmOrderPayment(orderId, paymentReference, paymentAmount = null, accessOrOptions, paymentMethod = null) {
+  const options = normalizeConfirmPaymentOptions(accessOrOptions);
+  const query = buildOrderQueryParams(options).toString();
+  const response = await fetch(`/api/orders/${orderId}/confirm-payment${query ? `?${query}` : ''}`, {
     method: 'POST',
-    headers: buildHeaders(accessToken, true),
+    headers: buildHeaders(options.accessToken, true),
     body: JSON.stringify({
       paymentReference,
       paymentAmount,
