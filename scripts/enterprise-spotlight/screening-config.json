@@ -1,0 +1,158 @@
+{
+  "targets": {
+    "stage1": 100,
+    "stage2": 50,
+    "stage3": 24
+  },
+  "stageWeights": {
+    "stage1": {
+      "problem_clarity": 20,
+      "solution_strength": 20,
+      "market_monetization": 15,
+      "scalability": 15,
+      "impact": 15,
+      "founder_readiness": 10,
+      "completeness": 5
+    },
+    "stage2": {
+      "investability": 40,
+      "execution_readiness": 25,
+      "x_factor": 20,
+      "you_factor": 15
+    },
+    "stage3": {
+      "challenge_need": 10,
+      "problem_solving": 30,
+      "feasibility": 20,
+      "innovation": 40
+    }
+  },
+  "fairness": {
+    "stage1": {
+      "min_female_pct": 0.40,
+      "min_male_pct": 0.30,
+      "min_pwd_pct": 0.05,
+      "min_distinct_regions": 12
+    },
+    "stage2": {
+      "min_female_pct": 0.40,
+      "min_male_pct": 0.30,
+      "min_pwd_pct": 0.06,
+      "min_distinct_regions": 10
+    },
+    "stage3": {
+      "min_female_pct": 0.40,
+      "min_male_pct": 0.30,
+      "min_pwd_pct": 0.08,
+      "min_distinct_regions": 8
+    }
+  },
+  "keywords": {
+    "problem": [
+      "problem",
+      "challenge",
+      "need",
+      "pain",
+      "gap",
+      "waste",
+      "unemployment",
+      "loss",
+      "access",
+      "cost",
+      "inefficiency"
+    ],
+    "solution": [
+      "solution",
+      "service",
+      "product",
+      "platform",
+      "process",
+      "technology",
+      "quality",
+      "hygiene",
+      "value",
+      "improve",
+      "convenient",
+      "ready"
+    ],
+    "market": [
+      "target",
+      "customer",
+      "market",
+      "household",
+      "restaurant",
+      "retail",
+      "school",
+      "company",
+      "vendor",
+      "segment",
+      "demand"
+    ],
+    "revenue": [
+      "revenue",
+      "income",
+      "sales",
+      "pricing",
+      "subscription",
+      "commission",
+      "wholesale",
+      "retail",
+      "profit",
+      "margin",
+      "model"
+    ],
+    "scalability": [
+      "scale",
+      "expand",
+      "growth",
+      "distribution",
+      "partnership",
+      "network",
+      "capacity",
+      "automation",
+      "train",
+      "hire",
+      "regional",
+      "export"
+    ],
+    "impact": [
+      "impact",
+      "employment",
+      "jobs",
+      "women",
+      "youth",
+      "community",
+      "farmer",
+      "ghana",
+      "economy",
+      "society",
+      "sustainable",
+      "empower"
+    ],
+    "innovation": [
+      "innovative",
+      "innovation",
+      "unique",
+      "new",
+      "first",
+      "creative",
+      "digital",
+      "ai",
+      "technology",
+      "automation",
+      "patent",
+      "prototype"
+    ],
+    "resilience": [
+      "motivated",
+      "overcome",
+      "challenge",
+      "resilient",
+      "determined",
+      "commitment",
+      "passion",
+      "purpose",
+      "vision"
+    ]
+  }
+}
